@@ -34,6 +34,9 @@ PICKUPS = {
 # Spots the smoke test stands on.
 TEST_SPOTS = [(-2600, -1200), (-2100, -1200), (-150, -250)]
 PIER_ANGLE = math.pi
+# Where the breaker box sits on the tower: degrees round it and distance from its axis.
+FUSE_ANGLE = 219.0
+FUSE_RADIUS = 261.0
 
 
 def waterline(angle):
@@ -118,6 +121,11 @@ def gameplay(level):
     level.spawn("KeeperSky", "Sky", 0, 0, 0)
     level.spawn("KeeperLighthouse", "Lighthouse", *LIGHTHOUSE, shape.height(*LIGHTHOUSE))
     level.spawn("KeeperGenerator", "Generator", *GENERATOR, shape.height(*GENERATOR) - 2)
+    # The breaker hangs on the tower wall, on the side that faces the generator.
+    angle = math.radians(FUSE_ANGLE)
+    fx, fy = polar(angle, FUSE_RADIUS)
+    level.spawn("KeeperFuseBox", "FuseBox", LIGHTHOUSE[0] + fx, LIGHTHOUSE[1] + fy,
+                shape.height(*LIGHTHOUSE) + 165, yaw=FUSE_ANGLE)
     for index, (x, y) in enumerate(LAMPS):
         level.spawn("KeeperLamp", "FireBarrel%d" % (index + 1), x, y, shape.height(x, y) - 3)
     for kind, positions in PICKUPS.items():
@@ -154,6 +162,9 @@ def dressing(level):
     for part in parts_of("wooden_crate_02"):
         level.mesh(part, (590, -610, ground(590, -610) - 2), yaw=104)
     level.mesh(scan("old_tyre"), (-5, -775, ground(0, -775) + 27), yaw=80, roll=8)
+    # The set the harbour calls on, on top of the first crate.
+    for part in parts_of("vintage_radio_transceiver"):
+        level.mesh(part, (400, -775, ground(400, -775) + 34), yaw=12, collide=False)
 
     # On the tower: a lifebuoy beside the door and a lantern on the step.
     angle = math.radians(146)
