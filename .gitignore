@@ -30,3 +30,6 @@ Content/ThirdParty/
 
 # Blender backups
 *.blend[0-9]
+
+# Python
+__pycache__/
