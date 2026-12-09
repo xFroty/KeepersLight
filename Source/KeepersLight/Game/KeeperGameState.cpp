@@ -63,6 +63,14 @@ void AKeeperGameState::Say(const FString& InSpeaker, const FString& Text, float 
 	SpeechLeft = Seconds;
 }
 
+void AKeeperGameState::HurryDusk(float Remaining)
+{
+	if (IsPlaying() && !IsNight())
+	{
+		Clock.HurryTo(Remaining);
+	}
+}
+
 void AKeeperGameState::SkipPhase()
 {
 	AdvanceClock(Clock.PhaseRemaining() + KINDA_SMALL_NUMBER);

@@ -40,6 +40,10 @@ public:
 	void Restart();
 	void ToTitle();
 	void QuitGame();
+	/** The screen goes black and clears again, as time passes. */
+	void FadeFromBlack() { Fade = 1.f; }
+	/** Puts a menu page up without pausing; the screenshot tour looks at each. */
+	void ShowPage(EKeeperMenuPage Page) { OpenMenu(Page); }
 
 	bool IsMenuOpen() const { return Menu.IsValid(); }
 	/** Night, and the great lamp is not burning. */

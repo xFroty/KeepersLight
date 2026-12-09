@@ -126,6 +126,8 @@ def gameplay(level):
     fx, fy = polar(angle, FUSE_RADIUS)
     level.spawn("KeeperFuseBox", "FuseBox", LIGHTHOUSE[0] + fx, LIGHTHOUSE[1] + fy,
                 shape.height(*LIGHTHOUSE) + 165, yaw=FUSE_ANGLE)
+    # The harbour's set stands on a crate in the shed; see dressing().
+    level.spawn("KeeperRadio", "Radio", 400, -775, shape.height(400, -775) + 48)
     for index, (x, y) in enumerate(LAMPS):
         level.spawn("KeeperLamp", "FireBarrel%d" % (index + 1), x, y, shape.height(x, y) - 3)
     for kind, positions in PICKUPS.items():

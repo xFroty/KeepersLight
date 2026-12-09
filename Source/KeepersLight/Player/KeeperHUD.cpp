@@ -346,6 +346,10 @@ void AKeeperHUD::UpdateTasks()
 			Tasks.Add({ FString::Printf(TEXT("Fill its tank before dark  (%d%%)"), Fuel), Fuel >= 90 });
 		}
 		Tasks.Add({ FString::Printf(TEXT("Gather wood for the fire barrels  (%d burning)"), Burning), Burning >= 2 });
+		if (Generator->IsRunning() && State->GetClock().PhaseRemaining() > 20.f)
+		{
+			Tasks.Add({ TEXT("Done early? Rest by the radio in the shed") });
+		}
 		return;
 	}
 

@@ -8,8 +8,8 @@ By day you scavenge wood, fuel and scrap and get the old generator running. By n
 
 ## How to play
 
-- **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires.
-- **Night.** The drowned will not step into light: your torch, a burning barrel, the floodlights. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes.
+- **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires. Done early? The radio in the shed lets you rest until dusk.
+- **Night.** The drowned will not step into light: your torch, a burning barrel, the floodlights. Catch one in the beam and it backs off for a few seconds. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes.
 - **Survive three nights.** Each one brings more of them, faster, and worse weather.
 
 | Key | Action |
@@ -17,12 +17,12 @@ By day you scavenge wood, fuel and scrap and get the old generator running. By n
 | WASD, mouse | Move and look |
 | Shift | Run (until you are out of breath) |
 | Space | Jump |
-| E | Take, pour fuel, feed a fire; hold to repair, crank and reset |
+| E | Take, pour fuel, feed a fire; hold to repair, crank, reset and rest |
 | F or right mouse | Torch (charges by day and beside the running generator) |
 | Esc or P | Pause, settings |
 | R | Try again after the run ends |
 
-Settings cover mouse sensitivity, invert Y, volume, field of view, graphics quality and window mode. A whole run takes about a quarter of an hour.
+Settings cover mouse sensitivity, invert Y, volume, field of view, brightness, graphics quality and window mode. A whole run takes about a quarter of an hour.
 
 ## Building from source
 
@@ -48,6 +48,8 @@ UnrealEditor-Cmd.exe KeepersLight.uproject -ExecCmds="Automation RunTests Keeper
 A scripted run in the real game is started with `-game -KeeperSmoke` (a winning run) or `-game -KeeperSmokeLose`. Results are `SMOKE PASS` and `SMOKE FAIL` lines in the log, ending with `SMOKE DONE failures=N`, and screenshots land in `Saved/Smoke/`.
 
 `-game -KeeperTour -KeeperTourTitle -KeeperDay=900 -KeeperNight=900` visits the title screen and then flies a camera round the island by day and night, saving pictures to `Saved/Tour/`.
+
+`-game -KeeperBot -nullrhi -benchmark -fps=30` plays a whole run by itself, walking, aiming and holding the keys like a player, and logs `BOT` lines with how each day and night went. It is how balance is checked: add `-KeeperBotIdle` to confirm that doing nothing loses.
 
 `-KeeperNoMenu` skips the title screen, and `-KeeperDay=` / `-KeeperNight=` set the length of the phases in seconds.
 

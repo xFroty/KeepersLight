@@ -519,6 +519,14 @@ void AKeeperCharacter::Look(const FInputActionValue& Value)
 	AddControllerPitchInput(Settings.bInvertY ? Axis.Y : -Axis.Y);
 }
 
+void AKeeperCharacter::Rest()
+{
+	Health = 100.f;
+	Battery = 100.f;
+	Stamina = 100.f;
+	bWinded = false;
+}
+
 void AKeeperCharacter::PlayAgain()
 {
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();

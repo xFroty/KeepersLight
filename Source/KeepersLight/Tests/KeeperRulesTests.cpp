@@ -21,6 +21,11 @@ bool FKeeperClockTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Night ends"), Clock.Advance(5.f));
 	TestEqual(TEXT("Second day"), Clock.DayNumber, 2);
 
+	Clock.HurryTo(3.f);
+	TestEqual(TEXT("Resting leaves only the dusk"), Clock.PhaseRemaining(), 3.f);
+	Clock.HurryTo(8.f);
+	TestEqual(TEXT("Resting never turns the clock back"), Clock.PhaseRemaining(), 3.f);
+
 	Clock.Advance(100.f);
 	TestTrue(TEXT("A long frame does not skip the night"), Clock.Phase == EKeeperPhase::Night);
 

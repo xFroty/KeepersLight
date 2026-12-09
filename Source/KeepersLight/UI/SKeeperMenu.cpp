@@ -302,9 +302,9 @@ TSharedRef<SWidget> SKeeperMenu::MakeHowToPlay()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
 		[ Paragraph(INVTEXT("By night, the great lamp must keep burning. If it stays dark too long, the ship strikes the rocks."), Body(22.f), Ivory) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
-		[ Paragraph(INVTEXT("What comes out of the sea will not step into light: your torch, a burning barrel, the floodlights. The storm will try to take them from you."), Body(22.f), Ivory) ]
+		[ Paragraph(INVTEXT("What comes out of the sea will not step into light: your torch, a burning barrel, the floodlights. Catch one in the beam and it backs off for a few seconds. The storm will try to take your light from you."), Body(22.f), Ivory) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
-		[ Paragraph(INVTEXT("The torch charges by day and beside the running generator."), Body(22.f), Ivory) ]
+		[ Paragraph(INVTEXT("The torch charges by day and beside the running generator. With the generator going, the radio in the shed lets you rest until dusk."), Body(22.f), Ivory) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 22.f, 0.f, 0.f)
 		[
 			Paragraph(INVTEXT("WASD  move      SHIFT  run      SPACE  jump\nE  use (hold for repairs)      F / right mouse  torch      ESC  pause"),

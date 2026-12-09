@@ -18,6 +18,7 @@
 #include "World/KeeperLamp.h"
 #include "World/KeeperLighthouse.h"
 #include "World/KeeperPickup.h"
+#include "World/KeeperRadio.h"
 
 namespace
 {
@@ -159,6 +160,21 @@ void UKeeperSmokeTest::BuildSteps()
 		Lamp->Interact(*Player());
 		Lamp->Interact(*Player());
 		Check(Lamp->IsBurning(), TEXT("Wood lights a fire basket"));
+	});
+
+	// The radio in the shed passes the afternoon, aimed at from where one would stand.
+	Add(0.5f, [this]
+	{
+		const AActor* Radio = FindAll<AKeeperRadio>(GetWorld())[0];
+		Stand(Radio->GetActorLocation() + FVector(0.f, 150.f, 70.f));
+	});
+	Add(0.7f, [this] { LookAt(FindAll<AKeeperRadio>(GetWorld())[0]->GetActorLocation()); });
+	Add(0.3f, [this]
+	{
+		Check(Cast<AKeeperRadio>(Player()->GetFocused()) != nullptr, TEXT("Looking at the radio focuses it"));
+		Player()->UseFocused();
+		Check(State()->GetClock().PhaseRemaining() <= 16.f, TEXT("Resting brings the dusk"));
+		Shot(TEXT("radio"));
 	});
 
 	Add(0.5f, [this]

@@ -59,6 +59,9 @@ public:
 	/** How far along a held action is, 0 when nothing is being held. */
 	float GetHoldProgress() const;
 
+	/** A few hours with eyes shut: health, breath and the torch come back. */
+	void Rest();
+
 	/** The run and use keys going down and up. Public so a bot can press them too. */
 	void StartSprint() { bWantsSprint = true; }
 	void StopSprint() { bWantsSprint = false; }

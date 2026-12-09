@@ -59,6 +59,9 @@ public:
 	/** Seconds the current line has left; zero or less when there is none. */
 	float GetSpeechLeft() const { return SpeechLeft; }
 
+	/** Leaves only this much of the day. Does nothing at night. */
+	void HurryDusk(float Remaining);
+
 	/** Jumps to the end of the current phase. Used by tests and debugging. */
 	void SkipPhase();
 

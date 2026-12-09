@@ -38,6 +38,12 @@ struct FKeeperClock
 		return PhaseLength() > 0.f ? FMath::Clamp(PhaseElapsed / PhaseLength(), 0.f, 1.f) : 1.f;
 	}
 
+	/** Skips ahead until only this much of the phase is left. Never goes back. */
+	void HurryTo(float Remaining)
+	{
+		PhaseElapsed = FMath::Max(PhaseElapsed, PhaseLength() - Remaining);
+	}
+
 	/** Moves time forward. Returns true when the phase changed or the run was won. */
 	bool Advance(float Seconds)
 	{
