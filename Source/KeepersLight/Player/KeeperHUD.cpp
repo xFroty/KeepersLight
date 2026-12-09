@@ -42,6 +42,7 @@ namespace
 		const TCHAR* Line = FCommandLine::Get();
 		return World->URL.HasOption(TEXT("NoMenu")) || FParse::Param(Line, TEXT("KeeperSmoke"))
 			|| FParse::Param(Line, TEXT("KeeperSmokeLose")) || FParse::Param(Line, TEXT("KeeperNoMenu"))
+			|| FParse::Param(Line, TEXT("KeeperBot"))
 			|| (FParse::Param(Line, TEXT("KeeperTour")) && !FParse::Param(Line, TEXT("KeeperTourTitle")));
 	}
 }

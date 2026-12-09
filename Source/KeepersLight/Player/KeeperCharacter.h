@@ -59,13 +59,15 @@ public:
 	/** How far along a held action is, 0 when nothing is being held. */
 	float GetHoldProgress() const;
 
-private:
-	void Move(const FInputActionValue& Value);
-	void Look(const FInputActionValue& Value);
+	/** The run and use keys going down and up. Public so a bot can press them too. */
 	void StartSprint() { bWantsSprint = true; }
 	void StopSprint() { bWantsSprint = false; }
 	void PressUse();
 	void ReleaseUse();
+
+private:
+	void Move(const FInputActionValue& Value);
+	void Look(const FInputActionValue& Value);
 	void ToggleFlashlight();
 	/** The R key after a run ends. Not called Restart: APawn has a virtual by that name that sets up walking. */
 	void PlayAgain();
