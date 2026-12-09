@@ -2,7 +2,7 @@
 
 Each asset used by the game gets a row here before it is added.
 
-Everything below is from [Poly Haven](https://polyhaven.com) and released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). `Tools/fetch_assets.py` downloads exactly this list.
+Models and textures below are from [Poly Haven](https://polyhaven.com) and released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). `Tools/fetch_assets.py` downloads exactly this list.
 
 | Asset | Kind | Source | License | Included in repository |
 |---|---|---|---|---|
@@ -34,6 +34,8 @@ Everything below is from [Poly Haven](https://polyhaven.com) and released under 
 | old_tyre | Model | https://polyhaven.com/a/old_tyre | CC0 | Yes |
 | ocean_buoy | Model | https://polyhaven.com/a/ocean_buoy | CC0 | Yes |
 | modular_wooden_pier | Model | https://polyhaven.com/a/modular_wooden_pier | CC0 | Yes |
+| vintage_flashlight | Model | https://polyhaven.com/a/vintage_flashlight | CC0 | Yes |
+| vintage_radio_transceiver | Model | https://polyhaven.com/a/vintage_radio_transceiver | CC0 | Yes |
 | rocky_terrain_02 | Texture | https://polyhaven.com/a/rocky_terrain_02 | CC0 | Yes |
 | coast_sand_rocks_02 | Texture | https://polyhaven.com/a/coast_sand_rocks_02 | CC0 | Yes |
 | mossy_rock | Texture | https://polyhaven.com/a/mossy_rock | CC0 | Yes |
@@ -42,6 +44,17 @@ Everything below is from [Poly Haven](https://polyhaven.com) and released under 
 | rusty_painted_metal | Texture | https://polyhaven.com/a/rusty_painted_metal | CC0 | Yes |
 | weathered_planks | Texture | https://polyhaven.com/a/weathered_planks | CC0 | Yes |
 
-The island, sea, lighthouse, shed, floodlight mast, flames, rain and the creature are original, made by the scripts in `Tools/blender/` and covered by this repository's license.
+## Fonts
+
+Both are under the [SIL Open Font License 1.1](https://openfontlicense.org); the license texts sit beside the files in `Content/KeepersLight/Fonts/`.
+
+| Font | Used for | Source |
+|---|---|---|
+| Cinzel | Titles | https://github.com/google/fonts/tree/main/ofl/cinzel |
+| EB Garamond | Text and radio lines | https://github.com/google/fonts/tree/main/ofl/ebgaramond |
+
+## Original
+
+The island, sea, lighthouse, shed, floodlight mast, breaker box, steamer, the keeper's hand, flames, rain and the creature are original, made by the scripts in `Tools/blender/`. All sounds are synthesized by `Tools/make_sounds.py`. They are covered by this repository's license.
 
 The cloud material comes with Unreal Engine and is referenced, not copied.

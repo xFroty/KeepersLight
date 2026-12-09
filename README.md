@@ -1,36 +1,41 @@
 # Keeper's Light
 
-A realistic first-person survival game on a small lighthouse island. Something comes out of the sea after dark, and only light keeps it away. Survive three nights.
+A first-person survival game on a small lighthouse island. Three nights, one lamp, and something in the water that cannot bear the light.
 
-**Status:** early prototype. The whole loop is playable from source, with scanned rocks and props, a modelled lighthouse and creature, a moving sea and night storms. There is no packaged build yet.
+By day you scavenge wood, fuel and scrap and get the old generator running. By night the storm comes in, the drowned come ashore, and the great lamp has to keep turning: on the third night the *Marigold* passes the rocks with forty-one people aboard.
 
-## Planned for the first version
+**Status:** playable from start to finish. Unreal Engine 5.8, Windows.
 
-- A small island with a lighthouse
-- First-person movement and a flashlight
-- Day and night cycle, fog, rain and sea
-- Gathering wood, fuel and scrap
-- A generator and lamps that run out of fuel
-- A creature that attacks in darkness and avoids light
-- Three nights, win and lose states, main menu
-- Ambient and creature sounds
+## How to play
 
-Not in the first version: base building, hunger, deep crafting, save games, multiplayer.
-
-## Playing the prototype
-
-Open the project and press *Play*, or run the editor with `-game`.
+- **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires.
+- **Night.** The drowned will not step into light: your torch, a burning barrel, the floodlights. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes.
+- **Survive three nights.** Each one brings more of them, faster, and worse weather.
 
 | Key | Action |
 |---|---|
 | WASD, mouse | Move and look |
-| Shift | Run |
-| E | Take, repair, add fuel or wood |
-| F | Flashlight |
-| R | Start again after the run ends |
-| Esc | Quit |
+| Shift | Run (until you are out of breath) |
+| Space | Jump |
+| E | Take, pour fuel, feed a fire; hold to repair, crank and reset |
+| F or right mouse | Torch (charges by day and beside the running generator) |
+| Esc or P | Pause, settings |
+| R | Try again after the run ends |
 
-By day, collect wood, fuel and scrap. Three scrap repair the generator beside the lighthouse, and fuel keeps it running. Wood feeds the three barrel fires. By night, stay in the light.
+Settings cover mouse sensitivity, invert Y, volume, field of view, graphics quality and window mode. A whole run takes about a quarter of an hour.
+
+## Building from source
+
+1. Install Unreal Engine 5.8, Visual Studio 2022 with the C++ game development tools, and Git LFS.
+2. Run `git lfs install`, then clone the repository.
+3. Open `KeepersLight.uproject` and let Unreal build the module.
+4. Press *Play*, or run the editor with `-game`.
+
+To make a standalone Windows build:
+
+```
+"<UE_5.8>\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="<full path>\KeepersLight.uproject" -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -prereqs -archive -archivedirectory="<output folder>"
+```
 
 ## Tests
 
@@ -42,11 +47,13 @@ UnrealEditor-Cmd.exe KeepersLight.uproject -ExecCmds="Automation RunTests Keeper
 
 A scripted run in the real game is started with `-game -KeeperSmoke` (a winning run) or `-game -KeeperSmokeLose`. Results are `SMOKE PASS` and `SMOKE FAIL` lines in the log, ending with `SMOKE DONE failures=N`, and screenshots land in `Saved/Smoke/`.
 
-`-game -KeeperTour -KeeperDay=900 -KeeperNight=900` flies a camera round the island by day and night and saves pictures to `Saved/Tour/`.
+`-game -KeeperTour -KeeperTourTitle -KeeperDay=900 -KeeperNight=900` visits the title screen and then flies a camera round the island by day and night, saving pictures to `Saved/Tour/`.
 
-## Art pipeline
+`-KeeperNoMenu` skips the title screen, and `-KeeperDay=` / `-KeeperNight=` set the length of the phases in seconds.
 
-The imported art is committed, so you only need this to change it. Close the editor and run:
+## Art and sound pipeline
+
+The imported art and sound are committed, so you only need this to change them. Close the editor and run:
 
 ```
 powershell -File Tools\rebuild_art.ps1 -Engine "<path to UE_5.8>"
@@ -54,17 +61,19 @@ powershell -File Tools\rebuild_art.ps1 -Engine "<path to UE_5.8>"
 
 It downloads the CC0 sources (about 300 MB, Python 3 needed), builds the original models with Blender 5.3, imports everything, builds the materials and regenerates the map. `Tools/island_shape.py` is the one place that defines the shape of the island.
 
-## Tech
+Sounds are synthesized by `python Tools/make_sounds.py Saved\ArtSource\sounds` (needs numpy) and imported with `Tools/import_audio.py`, run through the editor's `-ExecutePythonScript`.
 
-- Unreal Engine 5.8, Windows PC
-- Blender for original models
-- Large binary files are stored with Git LFS, so run `git lfs install` before cloning
+## Layout
 
-## Building
+| Folder | Contents |
+|---|---|
+| `Source/KeepersLight/Rules` | Day clock, night difficulty and creature decisions, free of the engine world so they can be tested |
+| `Source/KeepersLight/World` | Lighthouse, generator, breaker, fires, pickups, sky and weather, ship, sound |
+| `Source/KeepersLight/Player` and `UI` | The keeper, settings, HUD and menus |
+| `Source/KeepersLight/Creature` | The drowned |
+| `Tools` | Everything that generates content |
 
-1. Install Unreal Engine 5.8, Visual Studio 2022 with the C++ game development tools, and Git LFS.
-2. Run `git lfs install`, then clone the repository.
-3. Open `KeepersLight.uproject` and let Unreal build the module.
+Large binary files are stored with Git LFS.
 
 The project enables Epic's experimental Unreal MCP plugin for the editor only, so an AI agent can drive it. It is not part of the game build. Its server stays off unless you turn on *Auto Start Server* in Editor Preferences or pass `-ModelContextProtocolStartServer`.
 
