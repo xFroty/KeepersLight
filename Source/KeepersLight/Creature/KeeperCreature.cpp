@@ -1,13 +1,15 @@
 #include "Creature/KeeperCreature.h"
 
+#include "Animation/AnimSequence.h"
 #include "Components/CapsuleComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Game/KeeperGameState.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/KeeperCharacter.h"
+#include "UObject/ConstructorHelpers.h"
 #include "World/KeeperLightSource.h"
-#include "World/KeeperProp.h"
 
 namespace
 {
@@ -17,6 +19,11 @@ namespace
 	constexpr float AttackRange = 150.f;
 	constexpr float AttackDamage = 22.f;
 	constexpr float AttackInterval = 1.4f;
+	/** Matches the swing in the attack animation: the keeper can still step back. */
+	constexpr float WindUp = 0.5f;
+	constexpr float SwingLength = 1.f;
+	/** Ground speed at which the walk clip plays at its own pace. */
+	constexpr float WalkClipSpeed = 170.f;
 	/** How far ahead it looks for the edge of a light. */
 	constexpr float LightProbe = 130.f;
 	constexpr float ObstacleProbe = 150.f;
@@ -37,17 +44,24 @@ AKeeperCreature::AKeeperCreature()
 	Movement->RotationRate = FRotator(0.f, 360.f, 0.f);
 	bUseControllerRotationYaw = false;
 
-	Body = KeeperProp::Add(this, TEXT("Body"), KeeperProp::EShape::Sphere, FVector(0.f, 0.f, -15.f), FVector(70.f, 80.f, 170.f));
-	Head = KeeperProp::Add(this, TEXT("Head"), KeeperProp::EShape::Sphere, FVector(20.f, 0.f, 75.f), FVector(50.f));
-	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Head->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Figure(TEXT("/Game/KeepersLight/Art/Creature/SK_Drowned.SK_Drowned"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> Idle(TEXT("/Game/KeepersLight/Art/Creature/A_Drowned_Idle.A_Drowned_Idle"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> Walk(TEXT("/Game/KeepersLight/Art/Creature/A_Drowned_Walk.A_Drowned_Walk"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> Attack(TEXT("/Game/KeepersLight/Art/Creature/A_Drowned_Attack.A_Drowned_Attack"));
+	IdleClip = Idle.Object;
+	WalkClip = Walk.Object;
+	AttackClip = Attack.Object;
+
+	// The model stands on its origin and is a little taller than a man.
+	GetMesh()->SetSkeletalMeshAsset(Figure.Object);
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -102.f));
+	GetMesh()->SetRelativeScale3D(FVector(1.08f));
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
 void AKeeperCreature::BeginPlay()
 {
 	Super::BeginPlay();
-	KeeperProp::Tint(Body, FLinearColor(0.008f, 0.016f, 0.014f));
-	KeeperProp::Tint(Head, FLinearColor(0.012f, 0.022f, 0.02f));
 	CircleSide = FMath::RandBool() ? 1.f : -1.f;
 }
 
@@ -55,6 +69,8 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	AttackCooldown = FMath::Max(0.f, AttackCooldown - DeltaSeconds);
+	SwingTime = FMath::Max(0.f, SwingTime - DeltaSeconds);
+	Animate();
 
 	AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
@@ -103,12 +119,24 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 		break;
 
 	case EKeeperCreatureMood::Attack:
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Direction.Rotation(), DeltaSeconds, 8.f));
 		if (AttackCooldown <= 0.f)
 		{
 			AttackCooldown = AttackInterval;
-			Player->Hurt(AttackDamage);
+			SwingTime = SwingLength;
+			StrikeIn = WindUp;
+			Playing = nullptr;
 		}
 		break;
+	}
+
+	if (StrikeIn > 0.f)
+	{
+		StrikeIn -= DeltaSeconds;
+		if (StrikeIn <= 0.f && Mood != EKeeperCreatureMood::Flee && ToPlayer.Size2D() <= AttackRange + 40.f)
+		{
+			Player->Hurt(AttackDamage);
+		}
 	}
 
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
@@ -116,6 +144,18 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 	{
 		AddMovementInput(Wish, 1.f);
 	}
+}
+
+void AKeeperCreature::Animate()
+{
+	const float Speed = GetVelocity().Size2D();
+	UAnimSequence* Wanted = SwingTime > 0.f ? AttackClip : Speed > 20.f ? WalkClip : IdleClip;
+	if (Wanted != Playing)
+	{
+		Playing = Wanted;
+		GetMesh()->PlayAnimation(Wanted, Wanted != AttackClip);
+	}
+	GetMesh()->SetPlayRate(Playing == WalkClip ? FMath::Clamp(Speed / WalkClipSpeed, 0.7f, 2.6f) : 1.f);
 }
 
 FVector AKeeperCreature::Steer(const FVector& Goal, const AActor* Prey, const UKeeperLightSubsystem& Lights, bool bAvoidLight)
@@ -134,7 +174,9 @@ FVector AKeeperCreature::Steer(const FVector& Goal, const AActor* Prey, const UK
 			continue;
 		}
 		FHitResult Hit;
-		if (GetWorld()->SweepSingleByChannel(Hit, Here, Here + Candidate * ObstacleProbe, FQuat::Identity, ECC_Pawn, Shape, Params))
+		// Ground rising ahead is something to walk up, not something to go round.
+		if (GetWorld()->SweepSingleByChannel(Hit, Here, Here + Candidate * ObstacleProbe, FQuat::Identity, ECC_Pawn, Shape, Params)
+			&& Hit.ImpactNormal.Z < GetCharacterMovement()->GetWalkableFloorZ())
 		{
 			continue;
 		}
