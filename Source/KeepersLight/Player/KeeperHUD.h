@@ -2,18 +2,84 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Styling/SlateBrush.h"
 #include "KeeperHUD.generated.h"
 
-/** A plain text HUD for the prototype. It will be replaced by a designed one. */
+class ACameraActor;
+class AKeeperGenerator;
+class AKeeperLamp;
+class SWidget;
+class UTexture2D;
+enum class EKeeperMenuPage : uint8;
+
+/** One line of the list of things to see to. */
+struct FKeeperTask
+{
+	FString Text;
+	bool bDone = false;
+};
+
+/** Puts the HUD and the menus on screen and moves between the title, the run, the pause and the ending. */
 UCLASS()
 class AKeeperHUD : public AHUD
 {
 	GENERATED_BODY()
 
 public:
+	AKeeperHUD();
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void Tick(float DeltaSeconds) override;
+	/** Markers for the places that need the keeper. */
 	virtual void DrawHUD() override;
 
+	void Begin();
+	void OpenPauseMenu();
+	void Resume();
+	void Restart();
+	void ToTitle();
+	void QuitGame();
+
+	bool IsMenuOpen() const { return Menu.IsValid(); }
+	/** Night, and the great lamp is not burning. */
+	bool IsLampDark() const;
+	/** Black over the screen, 1 to 0, as a run begins. */
+	float GetFade() const { return Fade; }
+	/** Seconds since the run was won or lost. */
+	float GetEndingAge() const { return EndingAge; }
+	const TArray<FKeeperTask>& GetTasks() const { return Tasks; }
+	const FSlateBrush* GetVignette() const { return &Vignette; }
+
 private:
-	void Line(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale);
-	void Centered(const FString& Text, float Y, const FLinearColor& Color, float Scale);
+	void OpenMenu(EKeeperMenuPage Page);
+	void CloseMenu();
+	void ShowTitle();
+	void MoveTitleCamera(float DeltaSeconds);
+	/** Leaves the keeper's eyes to watch what became of the ship. */
+	void FilmEnding(float DeltaSeconds);
+	void UpdateTasks();
+	void MakeVignette();
+	/** Wraps a widget so it keeps its proportions at any resolution. */
+	TSharedRef<SWidget> Scaled(const TSharedRef<SWidget>& Content) const;
+
+	TSharedPtr<SWidget> Overlay;
+	TSharedPtr<SWidget> Menu;
+	FSlateBrush Vignette;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> VignetteTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ACameraActor> TitleCamera;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ACameraActor> EndingCamera;
+
+	TWeakObjectPtr<AKeeperGenerator> Generator;
+	TArray<TWeakObjectPtr<AKeeperLamp>> Lamps;
+	TArray<FKeeperTask> Tasks;
+	float Fade = 1.f;
+	float EndingAge = 0.f;
+	float TitleAngle = 196.f;
 };

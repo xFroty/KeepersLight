@@ -1,0 +1,421 @@
+#include "UI/SKeeperHud.h"
+
+#include "Game/KeeperGameState.h"
+#include "Player/KeeperCharacter.h"
+#include "Player/KeeperHUD.h"
+#include "Rules/KeeperNight.h"
+#include "UI/KeeperStyle.h"
+#include "World/KeeperInteractable.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Text/STextBlock.h"
+
+using namespace KeeperStyle;
+
+namespace
+{
+	constexpr float BarWidth = 230.f;
+
+	FText Text(const FString& String)
+	{
+		return FText::FromString(String);
+	}
+
+	TSharedRef<STextBlock> Label(const FSlateFontInfo& Font, const FLinearColor& Color, TFunction<FString()> Content)
+	{
+		return SNew(STextBlock)
+			.Font(Font)
+			.ColorAndOpacity(Color)
+			.ShadowOffset(FVector2D(1.5f, 1.5f))
+			.ShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.85f))
+			.Text_Lambda([Content] { return Text(Content()); });
+	}
+
+	const TCHAR* Roman(int32 Number)
+	{
+		return Number <= 1 ? TEXT("I") : Number == 2 ? TEXT("II") : TEXT("III");
+	}
+}
+
+void SKeeperHud::Construct(const FArguments& Args, AKeeperHUD* InOwner)
+{
+	Owner = InOwner;
+	SetVisibility(EVisibility::HitTestInvisible);
+
+	ChildSlot
+	[
+		SNew(SOverlay)
+
+		// Blood at the edges of sight.
+		+ SOverlay::Slot()
+		[
+			SNew(SImage)
+			.Image(Owner->GetVignette())
+			.ColorAndOpacity_Lambda([this]
+			{
+				const AKeeperCharacter* Keeper = Player();
+				const float Hurt = Keeper ? Keeper->GetHurtFlash() : 0.f;
+				const float Faint = Keeper ? FMath::GetMappedRangeValueClamped(FVector2D(60.f, 10.f), FVector2D(0.f, 0.75f), Keeper->GetHealth()) : 0.f;
+				return FSlateColor(FLinearColor(0.35f, 0.f, 0.f, FMath::Min(1.f, FMath::Max(Hurt, Faint))));
+			})
+		]
+
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0.f, 28.f)
+		[ MakeClock() ]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(40.f, 34.f)
+		[ MakeTasks() ]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(40.f, 38.f)
+		[ MakeCondition() ]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(44.f, 38.f)
+		[ MakeStock() ]
+		+ SOverlay::Slot()
+		[ MakeCentre() ]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 120.f)
+		[ MakeRadio() ]
+
+		// Fade in from black.
+		+ SOverlay::Slot()
+		[
+			SNew(SImage)
+			.Image(White())
+			.ColorAndOpacity_Lambda([this]
+			{
+				return FSlateColor(FLinearColor(0.f, 0.f, 0.f, Owner.IsValid() ? Owner->GetFade() : 0.f));
+			})
+		]
+
+		+ SOverlay::Slot()
+		[ MakeEnding() ]
+	];
+}
+
+const AKeeperGameState* SKeeperHud::State() const
+{
+	return Owner.IsValid() ? Owner->GetWorld()->GetGameState<AKeeperGameState>() : nullptr;
+}
+
+const AKeeperCharacter* SKeeperHud::Player() const
+{
+	return Owner.IsValid() ? Cast<AKeeperCharacter>(Owner->GetOwningPawn()) : nullptr;
+}
+
+EVisibility SKeeperHud::PlayingVisibility() const
+{
+	const AKeeperGameState* Game = State();
+	return Game && Game->IsPlaying() && !Owner->IsMenuOpen() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+}
+
+EVisibility SKeeperHud::EndingVisibility() const
+{
+	const AKeeperGameState* Game = State();
+	return Game && Game->GetOutcome() != EKeeperOutcome::Playing && !Owner->IsMenuOpen()
+		? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+}
+
+TSharedRef<SWidget> SKeeperHud::MakeClock()
+{
+	return SNew(SVerticalBox)
+		.Visibility(this, &SKeeperHud::PlayingVisibility)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			Label(Title(26.f, 300), Ivory, [this]
+			{
+				const AKeeperGameState* Game = State();
+				return Game ? FString::Printf(TEXT("%s %s"), Game->IsNight() ? TEXT("NIGHT") : TEXT("DAY"),
+					Roman(Game->GetClock().DayNumber)) : FString();
+			})
+		]
+		// A hairline that burns down with the phase.
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 4.f)
+		[
+			SNew(SBox).WidthOverride(220.f).HeightOverride(2.f).HAlign(HAlign_Center)
+			[
+				SNew(SBox)
+				.WidthOverride_Lambda([this]
+				{
+					const AKeeperGameState* Game = State();
+					return FOptionalSize(Game ? 220.f * (1.f - Game->GetClock().PhaseAlpha()) : 0.f);
+				})
+				[ SNew(SImage).Image(White()).ColorAndOpacity(Amber) ]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			Label(Body(19.f), Dim, [this]
+			{
+				const AKeeperGameState* Game = State();
+				if (!Game)
+				{
+					return FString();
+				}
+				const int32 Left = FMath::CeilToInt(Game->GetClock().PhaseRemaining());
+				return FString::Printf(TEXT("%s in %d:%02d"), Game->IsNight() ? TEXT("dawn") : TEXT("dark"), Left / 60, Left % 60);
+			})
+		]
+		// The countdown that matters most.
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 14.f)
+		[
+			SNew(STextBlock)
+			.Font(Title(30.f, 200))
+			.ShadowOffset(FVector2D(2.f, 2.f))
+			.ColorAndOpacity_Lambda([]
+			{
+				const float Pulse = 0.7f + 0.3f * FMath::Sin(FPlatformTime::Seconds() * 7.0);
+				return FSlateColor(FLinearColor(1.f, 0.12f, 0.06f, Pulse));
+			})
+			.Visibility_Lambda([this]
+			{
+				return Owner.IsValid() && Owner->IsLampDark() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+			})
+			.Text_Lambda([this]
+			{
+				const AKeeperGameState* Game = State();
+				const float Left = Game ? KeeperNightRules::DarkAllowance - Game->GetDarkness() : 0.f;
+				return ::Text(FString::Printf(TEXT("THE LAMP IS DARK  %d"), FMath::Max(0, FMath::CeilToInt(Left))));
+			})
+		];
+}
+
+TSharedRef<SWidget> SKeeperHud::MakeTasks()
+{
+	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox).Visibility(this, &SKeeperHud::PlayingVisibility);
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		Box->AddSlot().AutoHeight().Padding(0.f, 2.f)
+		[
+			SNew(STextBlock)
+			.Font(Body(20.f))
+			.ShadowOffset(FVector2D(1.5f, 1.5f))
+			.ShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.85f))
+			.ColorAndOpacity_Lambda([this, Index]
+			{
+				const bool bDone = Owner.IsValid() && Owner->GetTasks().IsValidIndex(Index) && Owner->GetTasks()[Index].bDone;
+				return FSlateColor(bDone ? Dim : Ivory);
+			})
+			.Text_Lambda([this, Index]
+			{
+				if (!Owner.IsValid() || !Owner->GetTasks().IsValidIndex(Index))
+				{
+					return FText::GetEmpty();
+				}
+				const FKeeperTask& Task = Owner->GetTasks()[Index];
+				return ::Text(FString(Task.bDone ? TEXT("✓  ") : TEXT("•  ")) + Task.Text);
+			})
+		];
+	}
+	return Box;
+}
+
+TSharedRef<SWidget> SKeeperHud::MakeBar(const FText& Name, TFunction<float()> Value, TFunction<FLinearColor()> Color)
+{
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+		[
+			SNew(SBox).WidthOverride(96.f)
+			[
+				SNew(STextBlock).Font(Title(12.f, 200)).ColorAndOpacity(Dim).Text(Name)
+				.ShadowOffset(FVector2D(1.f, 1.f))
+			]
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+		[
+			SNew(SBox).WidthOverride(BarWidth).HeightOverride(5.f)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()
+				[ SNew(SImage).Image(White()).ColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.55f)) ]
+				+ SOverlay::Slot().HAlign(HAlign_Left)
+				[
+					SNew(SBox)
+					.WidthOverride_Lambda([Value] { return FOptionalSize(BarWidth * FMath::Clamp(Value(), 0.f, 1.f)); })
+					[
+						SNew(SImage).Image(White())
+						.ColorAndOpacity_Lambda([Color] { return FSlateColor(Color()); })
+					]
+				]
+			]
+		];
+}
+
+TSharedRef<SWidget> SKeeperHud::MakeCondition()
+{
+	return SNew(SVerticalBox)
+		.Visibility(this, &SKeeperHud::PlayingVisibility)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
+		[
+			MakeBar(INVTEXT("HEALTH"), [this] { return Player() ? Player()->GetHealth() / 100.f : 0.f; },
+				[this] { return Player() && Player()->GetHealth() < 40.f ? Blood : Ivory; })
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
+		[
+			MakeBar(INVTEXT("BREATH"), [this] { return Player() ? Player()->GetStamina() / 100.f : 0.f; },
+				[this] { return Player() && Player()->IsWinded() ? Blood : Dim; })
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
+		[
+			MakeBar(INVTEXT("TORCH"), [this] { return Player() ? Player()->GetBattery() / 100.f : 0.f; },
+				[this] { return Player() && Player()->IsFlashlightOn() ? Amber : Dim; })
+		];
+}
+
+TSharedRef<SWidget> SKeeperHud::MakeStock()
+{
+	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox).Visibility(this, &SKeeperHud::PlayingVisibility);
+	const TCHAR* Names[] = { TEXT("WOOD"), TEXT("FUEL"), TEXT("SCRAP") };
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		const EKeeperResource Type = static_cast<EKeeperResource>(Index);
+		Row->AddSlot().AutoWidth().Padding(18.f, 0.f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				Label(Title(30.f, 0), Ivory, [this, Type]
+				{
+					return Player() ? FString::FromInt(Player()->GetResource(Type)) : FString();
+				})
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				SNew(STextBlock).Font(Title(11.f, 200)).ColorAndOpacity(Dim).Text(::Text(Names[Index]))
+				.ShadowOffset(FVector2D(1.f, 1.f))
+			]
+		];
+	}
+	return Row;
+}
+
+TSharedRef<SWidget> SKeeperHud::MakeCentre()
+{
+	return SNew(SOverlay)
+		.Visibility(this, &SKeeperHud::PlayingVisibility)
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[
+			SNew(SBox).WidthOverride(4.f).HeightOverride(4.f)
+			[ SNew(SImage).Image(White()).ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.55f)) ]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, 110.f, 0.f, 0.f)
+		[
+			Label(Body(24.f), Ivory, [this]
+			{
+				const AKeeperCharacter* Keeper = Player();
+				const IKeeperInteractable* Target = Keeper ? Cast<IKeeperInteractable>(Keeper->GetFocused()) : nullptr;
+				return Target ? Target->GetPrompt(*Keeper) : FString();
+			})
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, 170.f, 0.f, 0.f)
+		[
+			SNew(SBox).WidthOverride(200.f).HeightOverride(4.f)
+			.Visibility_Lambda([this]
+			{
+				return Player() && Player()->GetHoldProgress() > 0.f ? EVisibility::HitTestInvisible : EVisibility::Hidden;
+			})
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()
+				[ SNew(SImage).Image(White()).ColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.6f)) ]
+				+ SOverlay::Slot().HAlign(HAlign_Left)
+				[
+					SNew(SBox)
+					.WidthOverride_Lambda([this] { return FOptionalSize(Player() ? 200.f * Player()->GetHoldProgress() : 0.f); })
+					[ SNew(SImage).Image(White()).ColorAndOpacity(Amber) ]
+				]
+			]
+		];
+}
+
+TSharedRef<SWidget> SKeeperHud::MakeRadio()
+{
+	return SNew(SBox)
+		.MaxDesiredWidth(980.f)
+		.Visibility_Lambda([this]
+		{
+			const AKeeperGameState* Game = State();
+			return Game && Game->HasStarted() && Game->GetSpeechLeft() > 0.f && !Owner->IsMenuOpen()
+				&& Game->GetOutcome() != EKeeperOutcome::Lost ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+		})
+		[
+			SNew(SBorder)
+			.BorderImage(White())
+			.BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.45f))
+			.Padding(FMargin(28.f, 12.f))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					SNew(STextBlock).Font(Title(13.f, 300)).ColorAndOpacity(Amber)
+					.Visibility_Lambda([this]
+					{
+						return State() && !State()->GetSpeaker().IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+					})
+					.Text_Lambda([this] { return State() ? ::Text(State()->GetSpeaker()) : FText::GetEmpty(); })
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					SNew(STextBlock).Font(Voice(23.f)).ColorAndOpacity(Ivory)
+					.Justification(ETextJustify::Center)
+					.WrapTextAt(900.f)
+					.Text_Lambda([this] { return State() ? ::Text(State()->GetSpeech()) : FText::GetEmpty(); })
+				]
+			]
+		];
+}
+
+TSharedRef<SWidget> SKeeperHud::MakeEnding()
+{
+	return SNew(SBorder)
+		.BorderImage(White())
+		.BorderBackgroundColor_Lambda([this]
+		{
+			const float Age = Owner.IsValid() ? Owner->GetEndingAge() : 0.f;
+			const bool bWon = State() && State()->GetOutcome() == EKeeperOutcome::Won;
+			return FSlateColor(FLinearColor(0.f, 0.f, 0.f, FMath::Clamp(Age / 4.f, 0.f, bWon ? 0.3f : 0.78f)));
+		})
+		.Visibility(this, &SKeeperHud::EndingVisibility)
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				Label(Title(58.f, 200), Ivory, [this]
+				{
+					const AKeeperGameState* Game = State();
+					if (!Game)
+					{
+						return FString();
+					}
+					if (Game->GetOutcome() == EKeeperOutcome::Won)
+					{
+						return FString(TEXT("THE LIGHT HELD"));
+					}
+					return FString(Game->GetLoss() == EKeeperLoss::Wreck ? TEXT("THE SHIP IS LOST") : TEXT("TAKEN BY THE SEA"));
+				})
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 18.f)
+			[
+				Label(Voice(27.f), Ivory, [this]
+				{
+					const AKeeperGameState* Game = State();
+					if (!Game)
+					{
+						return FString();
+					}
+					if (Game->GetOutcome() == EKeeperOutcome::Won)
+					{
+						return FString(TEXT("The Marigold passed the rocks at dawn with forty-one souls aboard."));
+					}
+					return Game->GetLoss() == EKeeperLoss::Wreck
+						? FString(TEXT("The lamp stayed dark too long. She struck on the skerries."))
+						: FString(TEXT("In the morning they found the lamp cold and the door open."));
+				})
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 46.f, 0.f, 0.f)
+			[
+				Label(Title(18.f, 200), Dim, [] { return FString(TEXT("R  TRY AGAIN          ESC  MENU")); })
+			]
+		];
+}

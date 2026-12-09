@@ -1,11 +1,365 @@
 #include "Player/KeeperHUD.h"
 
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
-#include "Engine/Font.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/Texture2D.h"
+#include "EngineUtils.h"
+#include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Player/KeeperCharacter.h"
-#include "World/KeeperInteractable.h"
+#include "Player/KeeperSettings.h"
+#include "UI/SKeeperHud.h"
+#include "UI/SKeeperMenu.h"
+#include "Widgets/Layout/SDPIScaler.h"
+#include "World/KeeperFuseBox.h"
+#include "World/KeeperGenerator.h"
+#include "World/KeeperLamp.h"
+#include "World/KeeperShip.h"
+
+namespace
+{
+	const FVector TowerView(900.f, 0.f, 1000.f);
+	constexpr float TitleDistance = 4600.f;
+	constexpr float TitleHeight = 900.f;
+	constexpr float TitleDegreesPerSecond = 1.6f;
+	/** South-west of the tower, so it stands between the camera and the northern sea. */
+	const FVector EndingEye(-1500.f, -3900.f, 750.f);
+
+	/** Scripted runs and quick restarts go straight into the game. */
+	bool SkipTitle(const UWorld* World)
+	{
+		const TCHAR* Line = FCommandLine::Get();
+		return World->URL.HasOption(TEXT("NoMenu")) || FParse::Param(Line, TEXT("KeeperSmoke"))
+			|| FParse::Param(Line, TEXT("KeeperSmokeLose")) || FParse::Param(Line, TEXT("KeeperNoMenu"))
+			|| (FParse::Param(Line, TEXT("KeeperTour")) && !FParse::Param(Line, TEXT("KeeperTourTitle")));
+	}
+}
+
+AKeeperHUD::AKeeperHUD()
+{
+	PrimaryActorTick.bCanEverTick = true;
+}
+
+void AKeeperHUD::BeginPlay()
+{
+	Super::BeginPlay();
+
+	for (TActorIterator<AKeeperGenerator> It(GetWorld()); It; ++It)
+	{
+		Generator = *It;
+		break;
+	}
+	for (TActorIterator<AKeeperLamp> It(GetWorld()); It; ++It)
+	{
+		Lamps.Add(*It);
+	}
+
+	MakeVignette();
+	if (GEngine && GEngine->GameViewport)
+	{
+		Overlay = Scaled(SNew(SKeeperHud, this));
+		// Clicks must pass through to the game.
+		Overlay->SetVisibility(EVisibility::HitTestInvisible);
+		GEngine->GameViewport->AddViewportWidgetContent(Overlay.ToSharedRef(), 1);
+	}
+
+	if (SkipTitle(GetWorld()))
+	{
+		Fade = 0.f;
+		if (APlayerController* Controller = GetOwningPlayerController())
+		{
+			Controller->SetInputMode(FInputModeGameOnly());
+		}
+		GetWorld()->GetGameState<AKeeperGameState>()->StartRun();
+	}
+	else
+	{
+		ShowTitle();
+	}
+}
+
+void AKeeperHUD::EndPlay(const EEndPlayReason::Type Reason)
+{
+	CloseMenu();
+	if (Overlay && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(Overlay.ToSharedRef());
+	}
+	Overlay.Reset();
+	Super::EndPlay(Reason);
+}
+
+TSharedRef<SWidget> AKeeperHUD::Scaled(const TSharedRef<SWidget>& Content) const
+{
+	return SNew(SDPIScaler)
+		.DPIScale_Lambda([]
+		{
+			FVector2D Size(1920.f, 1080.f);
+			if (GEngine && GEngine->GameViewport)
+			{
+				GEngine->GameViewport->GetViewportSize(Size);
+			}
+			return FMath::Max(0.5f, static_cast<float>(FMath::Min(Size.X / 1920.0, Size.Y / 1080.0)));
+		})
+		[
+			Content
+		];
+}
+
+void AKeeperHUD::MakeVignette()
+{
+	constexpr int32 Size = 256;
+	TArray<FColor> Pixels;
+	Pixels.SetNumUninitialized(Size * Size);
+	for (int32 Y = 0; Y < Size; ++Y)
+	{
+		for (int32 X = 0; X < Size; ++X)
+		{
+			const FVector2D Offset((X + 0.5f) / Size * 2.f - 1.f, (Y + 0.5f) / Size * 2.f - 1.f);
+			const float Edge = FMath::SmoothStep(0.45f, 1.3f, static_cast<float>(Offset.Size()));
+			Pixels[Y * Size + X] = FColor(255, 255, 255, static_cast<uint8>(Edge * 255.f));
+		}
+	}
+	VignetteTexture = UTexture2D::CreateTransient(Size, Size, PF_B8G8R8A8, NAME_None,
+		TConstArrayView64<uint8>(reinterpret_cast<const uint8*>(Pixels.GetData()), Pixels.Num() * sizeof(FColor)));
+	Vignette.SetResourceObject(VignetteTexture);
+	Vignette.ImageSize = FVector2D(Size, Size);
+}
+
+void AKeeperHUD::OpenMenu(EKeeperMenuPage Page)
+{
+	CloseMenu();
+	APlayerController* Controller = GetOwningPlayerController();
+	if (!Controller || !GEngine || !GEngine->GameViewport)
+	{
+		return;
+	}
+	TSharedRef<SKeeperMenu> Widget = SNew(SKeeperMenu, this).Page(Page);
+	Menu = Scaled(Widget);
+	GEngine->GameViewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
+
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(Widget);
+	Controller->SetInputMode(Mode);
+	Controller->SetShowMouseCursor(true);
+}
+
+void AKeeperHUD::CloseMenu()
+{
+	if (Menu && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(Menu.ToSharedRef());
+	}
+	Menu.Reset();
+}
+
+void AKeeperHUD::ShowTitle()
+{
+	APlayerController* Controller = GetOwningPlayerController();
+	if (!Controller)
+	{
+		return;
+	}
+	TitleCamera = GetWorld()->SpawnActor<ACameraActor>();
+	TitleCamera->GetCameraComponent()->SetFieldOfView(68.f);
+	TitleCamera->GetCameraComponent()->bConstrainAspectRatio = false;
+	MoveTitleCamera(0.f);
+	Controller->SetViewTarget(TitleCamera);
+	OpenMenu(EKeeperMenuPage::Title);
+	FKeeperSettings::Get().ApplyVolume(GetWorld());
+}
+
+void AKeeperHUD::MoveTitleCamera(float DeltaSeconds)
+{
+	TitleAngle += TitleDegreesPerSecond * DeltaSeconds;
+	const FVector Eye = FVector(TowerView.X, TowerView.Y, TitleHeight)
+		+ FRotator(0.f, TitleAngle, 0.f).Vector() * TitleDistance;
+	// Aim left of the tower, so it stands clear of the menu.
+	const FVector Right = FRotationMatrix((TowerView - Eye).Rotation()).GetUnitAxis(EAxis::Y);
+	TitleCamera->SetActorLocationAndRotation(Eye, (TowerView - Right * 1100.f - Eye).Rotation());
+}
+
+void AKeeperHUD::Begin()
+{
+	CloseMenu();
+	APlayerController* Controller = GetOwningPlayerController();
+	Controller->SetInputMode(FInputModeGameOnly());
+	Controller->SetShowMouseCursor(false);
+	Controller->SetViewTarget(Controller->GetPawn());
+	if (TitleCamera)
+	{
+		TitleCamera->Destroy();
+		TitleCamera = nullptr;
+	}
+	Fade = 1.f;
+	GetWorld()->GetGameState<AKeeperGameState>()->StartRun();
+}
+
+void AKeeperHUD::OpenPauseMenu()
+{
+	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	if (!State || !State->HasStarted() || IsMenuOpen())
+	{
+		return;
+	}
+	if (State->GetOutcome() != EKeeperOutcome::Playing)
+	{
+		ToTitle();
+		return;
+	}
+	UGameplayStatics::SetGamePaused(this, true);
+	OpenMenu(EKeeperMenuPage::Pause);
+}
+
+void AKeeperHUD::Resume()
+{
+	FKeeperSettings::Get().Save();
+	CloseMenu();
+	if (APlayerController* Controller = GetOwningPlayerController())
+	{
+		Controller->SetInputMode(FInputModeGameOnly());
+		Controller->SetShowMouseCursor(false);
+		// Keys let go while the menu had them are not still held.
+		Controller->FlushPressedKeys();
+	}
+	UGameplayStatics::SetGamePaused(this, false);
+}
+
+void AKeeperHUD::Restart()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NoMenu"));
+}
+
+void AKeeperHUD::ToTitle()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+}
+
+void AKeeperHUD::QuitGame()
+{
+	FKeeperSettings::Get().Save();
+	UKismetSystemLibrary::QuitGame(this, GetOwningPlayerController(), EQuitPreference::Quit, false);
+}
+
+bool AKeeperHUD::IsLampDark() const
+{
+	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	return State && State->IsPlaying() && State->IsNight() && Generator.IsValid() && !Generator->IsPowering();
+}
+
+void AKeeperHUD::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	if (TitleCamera)
+	{
+		MoveTitleCamera(DeltaSeconds);
+	}
+	Fade = FMath::Max(0.f, Fade - DeltaSeconds / 2.5f);
+	EndingAge = State && State->GetOutcome() != EKeeperOutcome::Playing ? EndingAge + DeltaSeconds : 0.f;
+	UpdateTasks();
+	FilmEnding(DeltaSeconds);
+}
+
+void AKeeperHUD::FilmEnding(float DeltaSeconds)
+{
+	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>();
+	APlayerController* Controller = GetOwningPlayerController();
+	if (!State || !Mode || !Controller || State->GetOutcome() == EKeeperOutcome::Playing
+		|| State->GetLoss() == EKeeperLoss::Taken)
+	{
+		return;
+	}
+
+	const AKeeperShip* Ship = Mode->GetShip();
+	const FVector Subject = Ship ? Ship->GetActorLocation() : FVector(2600.f, 12500.f, 40.f);
+	// Look between the lamp and the ship, and drift forward while the words are read.
+	const FVector Aim = FMath::Lerp(TowerView + FVector(0.f, 0.f, 300.f), Subject, 0.28f);
+	const FVector Eye = EndingEye + (Aim - EndingEye).GetSafeNormal2D() * FMath::Min(EndingAge, 40.f) * 28.f;
+	if (!EndingCamera)
+	{
+		EndingCamera = GetWorld()->SpawnActor<ACameraActor>(Eye, (Aim - Eye).Rotation());
+		EndingCamera->GetCameraComponent()->SetFieldOfView(62.f);
+		EndingCamera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Controller->SetViewTargetWithBlend(EndingCamera, 4.f, VTBlend_EaseInOut, 2.f);
+		if (APawn* Pawn = Controller->GetPawn())
+		{
+			Cast<ACharacter>(Pawn)->GetCharacterMovement()->DisableMovement();
+		}
+	}
+	EndingCamera->SetActorLocationAndRotation(Eye, (Aim - Eye).Rotation());
+}
+
+void AKeeperHUD::UpdateTasks()
+{
+	Tasks.Reset();
+	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	const AKeeperCharacter* Player = Cast<AKeeperCharacter>(GetOwningPawn());
+	if (!State || !Player || !Generator.IsValid())
+	{
+		return;
+	}
+
+	int32 Burning = 0;
+	for (const TWeakObjectPtr<AKeeperLamp>& Lamp : Lamps)
+	{
+		Burning += Lamp.IsValid() && Lamp->IsBurning() ? 1 : 0;
+	}
+	const int32 Fuel = FMath::CeilToInt(Generator->GetFuel());
+
+	if (!State->IsNight())
+	{
+		if (!Generator->IsRepaired())
+		{
+			const int32 Scrap = FMath::Min(Player->GetResource(EKeeperResource::Scrap), AKeeperGenerator::RepairScrap);
+			Tasks.Add({ FString::Printf(TEXT("Repair the generator by the shed  (scrap %d/%d)"), Scrap, AKeeperGenerator::RepairScrap) });
+		}
+		else
+		{
+			Tasks.Add({ TEXT("Repair the generator"), true });
+			Tasks.Add({ FString::Printf(TEXT("Fill its tank before dark  (%d%%)"), Fuel), Fuel >= 90 });
+		}
+		Tasks.Add({ FString::Printf(TEXT("Gather wood for the fire barrels  (%d burning)"), Burning), Burning >= 2 });
+		return;
+	}
+
+	if (!Generator->IsRepaired())
+	{
+		Tasks.Add({ TEXT("Repair the generator. The lamp is dark!") });
+	}
+	else if (Generator->IsStalled())
+	{
+		Tasks.Add({ TEXT("Crank the generator") });
+	}
+	else if (Fuel <= 0)
+	{
+		Tasks.Add({ TEXT("The tank is dry. Pour in fuel!") });
+	}
+	else if (Generator->IsTripped())
+	{
+		Tasks.Add({ TEXT("Reset the breaker on the tower wall") });
+	}
+	else
+	{
+		Tasks.Add({ FString::Printf(TEXT("Keep the lamp burning  (tank %d%%)"), Fuel) });
+	}
+	Tasks.Add({ TEXT("Stay in the light until dawn") });
+}
 
 void AKeeperHUD::DrawHUD()
 {
@@ -13,58 +367,62 @@ void AKeeperHUD::DrawHUD()
 
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
 	const AKeeperCharacter* Player = Cast<AKeeperCharacter>(GetOwningPawn());
-	if (!State || !Player || !Canvas)
+	if (!Canvas || !State || !Player || !State->IsPlaying() || IsMenuOpen() || !Generator.IsValid())
 	{
 		return;
 	}
 
-	const float UI = Canvas->ClipY / 900.f;
-	const FKeeperClock& Clock = State->GetClock();
-	const FLinearColor Pale(0.85f, 0.87f, 0.9f);
-	const FLinearColor Warm(1.f, 0.72f, 0.35f);
-
-	const int32 Remaining = FMath::CeilToInt(Clock.PhaseRemaining());
-	Centered(FString::Printf(TEXT("%s %d of %d    %d:%02d until %s"),
-		State->IsNight() ? TEXT("NIGHT") : TEXT("DAY"), Clock.DayNumber, Clock.NightsToSurvive,
-		Remaining / 60, Remaining % 60, State->IsNight() ? TEXT("dawn") : TEXT("dark")),
-		24.f * UI, State->IsNight() ? Warm : Pale, 1.4f * UI);
-
-	Line(FString::Printf(TEXT("Wood %d    Fuel %d    Scrap %d"),
-		Player->GetResource(EKeeperResource::Wood), Player->GetResource(EKeeperResource::Fuel),
-		Player->GetResource(EKeeperResource::Scrap)),
-		32.f * UI, Canvas->ClipY - 96.f * UI, Pale, 1.3f * UI);
-	Line(FString::Printf(TEXT("Health %d    Flashlight %d%%"),
-		FMath::CeilToInt(Player->GetHealth()), FMath::CeilToInt(Player->GetBattery())),
-		32.f * UI, Canvas->ClipY - 60.f * UI, Player->GetHealth() < 40.f ? FLinearColor::Red : Pale, 1.3f * UI);
-
-	Line(TEXT("WASD move   Shift run   E use   F flashlight   Esc quit"),
-		32.f * UI, 24.f * UI, FLinearColor(0.6f, 0.62f, 0.66f), 0.9f * UI);
-
-	DrawRect(Pale, Canvas->ClipX * 0.5f - 2.f, Canvas->ClipY * 0.5f - 2.f, 4.f, 4.f);
-
-	if (State->IsPlaying())
+	const float UI = Canvas->ClipY / 1080.f;
+	const auto Mark = [this, Player, UI](const FVector& Spot, const FLinearColor& Color)
 	{
-		if (const IKeeperInteractable* Target = Cast<IKeeperInteractable>(Player->GetFocused()))
+		const float Metres = FVector::Dist2D(Spot, Player->GetActorLocation()) / 100.f;
+		if (Metres < 3.f)
 		{
-			Centered(Target->GetPrompt(*Player), Canvas->ClipY * 0.56f, Warm, 1.3f * UI);
+			return;
+		}
+		FVector Screen = Canvas->Project(Spot, false);
+		const bool bBehind = Screen.Z <= 0.f;
+		if (bBehind)
+		{
+			Screen.X = Canvas->ClipX - Screen.X;
+			Screen.Y = Canvas->ClipY;
+		}
+		const float X = FMath::Clamp(static_cast<float>(Screen.X), 60.f * UI, Canvas->ClipX - 60.f * UI);
+		const float Y = FMath::Clamp(static_cast<float>(Screen.Y), 160.f * UI, Canvas->ClipY - 200.f * UI);
+		const float R = 9.f * UI;
+		const FVector2D Points[] = { { X, Y - R }, { X + R, Y }, { X, Y + R }, { X - R, Y }, { X, Y - R } };
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			FCanvasLineItem Edge(Points[Index], Points[Index + 1]);
+			Edge.SetColor(Color);
+			Edge.LineThickness = 2.f * UI;
+			Canvas->DrawItem(Edge);
+		}
+		DrawText(FString::Printf(TEXT("%d m"), FMath::RoundToInt(Metres)), Color,
+			X - 14.f * UI, Y + 13.f * UI, GEngine->GetSmallFont(), 1.2f * UI);
+	};
+
+	const FVector Engine = Generator->GetActorLocation() + FVector(0.f, 0.f, 130.f);
+	const FLinearColor Calm(0.8f, 0.75f, 0.6f, 0.7f);
+	const FLinearColor Urgent(1.f, 0.25f, 0.1f);
+
+	if (!State->IsNight())
+	{
+		if (!Generator->IsRepaired() || Generator->GetFuel() < 90.f)
+		{
+			Mark(Engine, Calm);
 		}
 		return;
 	}
-
-	Centered(State->GetOutcome() == EKeeperOutcome::Won ? TEXT("DAWN. THE SHIP IS SAFE.") : TEXT("THE LIGHT WENT OUT."),
-		Canvas->ClipY * 0.38f, Warm, 2.6f * UI);
-	Centered(TEXT("Press R to start again"), Canvas->ClipY * 0.47f, Pale, 1.4f * UI);
-}
-
-void AKeeperHUD::Line(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale)
-{
-	DrawText(Text, Color, X, Y, GEngine->GetMediumFont(), Scale);
-}
-
-void AKeeperHUD::Centered(const FString& Text, float Y, const FLinearColor& Color, float Scale)
-{
-	float Width = 0.f;
-	float Height = 0.f;
-	GetTextSize(Text, Width, Height, GEngine->GetMediumFont(), Scale);
-	Line(Text, (Canvas->ClipX - Width) * 0.5f, Y, Color, Scale);
+	if (!Generator->IsRepaired() || Generator->IsStalled() || Generator->GetFuel() < 25.f)
+	{
+		Mark(Engine, Urgent);
+	}
+	else if (Generator->IsTripped())
+	{
+		for (TActorIterator<AKeeperFuseBox> It(GetWorld()); It; ++It)
+		{
+			Mark(It->GetActorLocation(), Urgent);
+		}
+	}
 }

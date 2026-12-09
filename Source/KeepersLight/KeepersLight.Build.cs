@@ -15,6 +15,12 @@ public class KeepersLight : ModuleRules
 			"EnhancedInput"
 		});
 
+		PrivateDependencyModuleNames.AddRange(new string[]
+		{
+			"Slate",
+			"SlateCore"
+		});
+
 		PublicIncludePaths.Add(ModuleDirectory);
 	}
 }
