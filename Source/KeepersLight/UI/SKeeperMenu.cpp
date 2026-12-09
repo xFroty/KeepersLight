@@ -1,9 +1,11 @@
 #include "UI/SKeeperMenu.h"
 
+#include "EngineUtils.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Player/KeeperHUD.h"
 #include "Player/KeeperSettings.h"
 #include "UI/KeeperStyle.h"
+#include "World/KeeperSky.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
@@ -41,17 +43,17 @@ void SKeeperMenu::Construct(const FArguments& Args, AKeeperHUD* InOwner)
 			.Image(White())
 			.ColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, Root == EKeeperMenuPage::Pause ? 0.68f : 0.28f))
 		]
-		// A darker column behind the words, so they read against a bright sky.
+		// Shade behind the words, so they read against a bright sky.
 		+ SOverlay::Slot().HAlign(HAlign_Left)
 		[
-			SNew(SBorder)
-			.BorderImage(White())
-			.BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.52f))
-			.Padding(FMargin(110.f, 0.f, 70.f, 0.f))
-			.VAlign(VAlign_Center)
+			SNew(SBox).WidthOverride(1150.f)
 			[
-				SAssignNew(Content, SBox).WidthOverride(620.f)
+				SNew(SImage).Image(Owner->GetShade()).ColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.82f))
 			]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(110.f, 0.f, 0.f, 0.f)
+		[
+			SAssignNew(Content, SBox).WidthOverride(620.f)
 		]
 	];
 	Show(Root);
@@ -218,6 +220,20 @@ TSharedRef<SWidget> SKeeperMenu::MakeSettings()
 					FKeeperSettings::Get().ApplyVolume(Owner->GetWorld());
 				},
 				[Percent] { return Percent(FKeeperSettings::Get().Volume); })
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f)
+		[
+			MakeSlider(INVTEXT("Brightness"),
+				[] { return (FKeeperSettings::Get().Brightness + 1.f) / 2.5f; },
+				[this](float Value)
+				{
+					FKeeperSettings::Get().Brightness = Value * 2.5f - 1.f;
+					for (TActorIterator<AKeeperSky> It(Owner->GetWorld()); It; ++It)
+					{
+						It->RefreshBrightness();
+					}
+				},
+				[] { return FString::Printf(TEXT("%+.1f"), FKeeperSettings::Get().Brightness); })
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f)
 		[

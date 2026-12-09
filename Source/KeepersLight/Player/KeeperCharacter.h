@@ -9,6 +9,8 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class UKeeperLightSource;
+class UMaterialInstanceDynamic;
+class UPointLightComponent;
 class USpotLightComponent;
 class UStaticMeshComponent;
 struct FInputActionValue;
@@ -73,6 +75,8 @@ private:
 	void UpdateHold(float DeltaSeconds);
 	void UpdateBreath(float DeltaSeconds);
 	void UpdateHealth(float DeltaSeconds);
+	/** How near something unlit has crept, 0 to 1. */
+	float Dread() const;
 	void UpdateBattery(float DeltaSeconds);
 	/** Footsteps, head bob, the sway of the torch hand and the wider view while running. */
 	void UpdateBody(float DeltaSeconds);
@@ -98,6 +102,13 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UKeeperLightSource> FlashlightZone;
+
+	/** A little of the torch's own light falling back on the glove. */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UPointLightComponent> Spill;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> Glass;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> Heartbeat;

@@ -50,6 +50,8 @@ public:
 	float GetEndingAge() const { return EndingAge; }
 	const TArray<FKeeperTask>& GetTasks() const { return Tasks; }
 	const FSlateBrush* GetVignette() const { return &Vignette; }
+	/** Opaque on the left, clear on the right: the shade behind the menus. */
+	const FSlateBrush* GetShade() const { return &Shade; }
 
 private:
 	void OpenMenu(EKeeperMenuPage Page);
@@ -59,16 +61,21 @@ private:
 	/** Leaves the keeper's eyes to watch what became of the ship. */
 	void FilmEnding(float DeltaSeconds);
 	void UpdateTasks();
-	void MakeVignette();
+	/** The two gradients the interface is shaded with. */
+	void MakeShading();
 	/** Wraps a widget so it keeps its proportions at any resolution. */
 	TSharedRef<SWidget> Scaled(const TSharedRef<SWidget>& Content) const;
 
 	TSharedPtr<SWidget> Overlay;
 	TSharedPtr<SWidget> Menu;
 	FSlateBrush Vignette;
+	FSlateBrush Shade;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> VignetteTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> ShadeTexture;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> TitleCamera;

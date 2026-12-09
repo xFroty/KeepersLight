@@ -33,6 +33,15 @@ AKeeperLamp::AKeeperLamp()
 	Flame->AttenuationRadius = 1200.f;
 	Flame->LightColor = FColor(255, 142, 52);
 
+	Embers = CreateDefaultSubobject<UPointLightComponent>(TEXT("Embers"));
+	Embers->SetupAttachment(RootComponent);
+	Embers->SetRelativeLocation(FVector(0.f, 0.f, 24.f));
+	Embers->IntensityUnits = ELightUnits::Candelas;
+	Embers->Intensity = 7.f;
+	Embers->AttenuationRadius = 190.f;
+	Embers->LightColor = FColor(255, 96, 24);
+	Embers->CastShadows = false;
+
 	Zone = CreateDefaultSubobject<UKeeperLightSource>(TEXT("Zone"));
 	Zone->SetupAttachment(RootComponent);
 	Zone->Radius = 480.f;
@@ -73,6 +82,7 @@ void AKeeperLamp::Refresh()
 {
 	Zone->bLit = IsBurning();
 	Flame->SetVisibility(IsBurning());
+	Embers->SetVisibility(IsBurning());
 	Fire->SetVisibility(IsBurning());
 }
 

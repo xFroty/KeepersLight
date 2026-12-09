@@ -159,12 +159,13 @@ TSharedRef<SWidget> SKeeperHud::MakeClock()
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 14.f)
 		[
 			SNew(STextBlock)
-			.Font(Title(30.f, 200))
+			.Font(Title(34.f, 200))
 			.ShadowOffset(FVector2D(2.f, 2.f))
+			.ShadowColorAndOpacity(FLinearColor::Black)
 			.ColorAndOpacity_Lambda([]
 			{
 				const float Pulse = 0.7f + 0.3f * FMath::Sin(FPlatformTime::Seconds() * 7.0);
-				return FSlateColor(FLinearColor(1.f, 0.12f, 0.06f, Pulse));
+				return FSlateColor(FLinearColor(1.f, 0.24f, 0.12f, Pulse));
 			})
 			.Visibility_Lambda([this]
 			{
@@ -214,15 +215,15 @@ TSharedRef<SWidget> SKeeperHud::MakeBar(const FText& Name, TFunction<float()> Va
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
-			SNew(SBox).WidthOverride(96.f)
+			SNew(SBox).WidthOverride(112.f)
 			[
-				SNew(STextBlock).Font(Title(12.f, 200)).ColorAndOpacity(Dim).Text(Name)
+				SNew(STextBlock).Font(Title(14.f, 200)).ColorAndOpacity(Ivory).Text(Name)
 				.ShadowOffset(FVector2D(1.f, 1.f))
 			]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
-			SNew(SBox).WidthOverride(BarWidth).HeightOverride(5.f)
+			SNew(SBox).WidthOverride(BarWidth).HeightOverride(8.f)
 			[
 				SNew(SOverlay)
 				+ SOverlay::Slot()
@@ -280,7 +281,7 @@ TSharedRef<SWidget> SKeeperHud::MakeStock()
 			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 			[
-				SNew(STextBlock).Font(Title(11.f, 200)).ColorAndOpacity(Dim).Text(::Text(Names[Index]))
+				SNew(STextBlock).Font(Title(13.f, 200)).ColorAndOpacity(Ivory).Text(::Text(Names[Index]))
 				.ShadowOffset(FVector2D(1.f, 1.f))
 			]
 		];

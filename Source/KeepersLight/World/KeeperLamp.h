@@ -36,6 +36,10 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UPointLightComponent> Flame;
 
+	/** Glow from the air holes, which fills the barrel's own shadow. */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UPointLightComponent> Embers;
+
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UKeeperLightSource> Zone;
 

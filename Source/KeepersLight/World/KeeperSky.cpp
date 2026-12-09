@@ -11,6 +11,7 @@
 #include "Game/KeeperGameState.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
+#include "Player/KeeperSettings.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "UObject/ConstructorHelpers.h"
@@ -112,8 +113,15 @@ void AKeeperSky::BeginPlay()
 	Super::BeginPlay();
 	WindSound = KeeperAudio::Loop(RootComponent, TEXT("amb_wind"));
 	SeaSound = KeeperAudio::Loop(RootComponent, TEXT("amb_sea"));
+	RefreshBrightness();
 	RainSound = KeeperAudio::Loop(RootComponent, TEXT("amb_rain"));
 	NightSound = KeeperAudio::Loop(RootComponent, TEXT("amb_night"));
+}
+
+void AKeeperSky::RefreshBrightness()
+{
+	Look->Settings.bOverride_AutoExposureBias = true;
+	Look->Settings.AutoExposureBias = FKeeperSettings::Get().Brightness;
 }
 
 void AKeeperSky::Tick(float DeltaSeconds)
@@ -134,14 +142,14 @@ void AKeeperSky::Tick(float DeltaSeconds)
 		// Behind the title: a low evening sun.
 		UpdateWeather(Clock, 1.f, DeltaSeconds);
 		UpdateSound(Clock, 0.65f, DeltaSeconds);
-		Apply(0.28f, 0.93f, 0.f);
+		Apply(0.37f, 0.93f, 0.f);
 		return;
 	}
 	if (Clock.bSurvived)
 	{
 		// The sun comes up out of the sea while the ending plays.
 		SinceWon += DeltaSeconds;
-		DayAmount = FMath::Clamp(SinceWon / 12.f, 0.f, 1.f) * 0.34f;
+		DayAmount = FMath::Clamp(SinceWon / 10.f, 0.f, 1.f) * 0.48f;
 		UpdateWeather(Clock, 1.f, DeltaSeconds);
 		UpdateSound(Clock, DayAmount, DeltaSeconds);
 		Apply(DayAmount, 0.05f, 0.f);

@@ -3,10 +3,13 @@
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Creature/KeeperCreature.h"
+#include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -14,6 +17,7 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Player/KeeperHUD.h"
 #include "Player/KeeperSettings.h"
 #include "World/KeeperArt.h"
@@ -40,7 +44,11 @@ namespace
 	constexpr float SeaDepth = -60.f;
 	constexpr float EyeHeight = 68.f;
 	constexpr float StrideLength = 150.f;
-	const FVector CarryRest(46.f, 19.f, -27.f);
+	/** Where the torch hand rests in view, and how it is cocked so the sleeve shows. */
+	const FVector CarryRest(52.f, 13.f, -21.f);
+	const FRotator CarryTilt(-5.f, 0.f, -9.f);
+	constexpr float CarryScale = 0.85f;
+	constexpr float GlassGlow = 14.f;
 }
 
 AKeeperCharacter::AKeeperCharacter()
@@ -57,13 +65,14 @@ AKeeperCharacter::AKeeperCharacter()
 	Camera->bUsePawnControlRotation = true;
 	// The hand is drawn with its own lens and never pokes into walls.
 	Camera->bEnableFirstPersonFieldOfView = true;
-	Camera->FirstPersonFieldOfView = 70.f;
+	Camera->FirstPersonFieldOfView = 80.f;
 	Camera->bEnableFirstPersonScale = true;
 	Camera->FirstPersonScale = 0.5f;
 
 	Carry = CreateDefaultSubobject<USceneComponent>(TEXT("Carry"));
 	Carry->SetupAttachment(Camera);
-	Carry->SetRelativeLocation(CarryRest);
+	Carry->SetRelativeLocationAndRotation(CarryRest, CarryTilt);
+	Carry->SetRelativeScale3D(FVector(CarryScale));
 
 	// The scan's lens looks along its side axis; turn it to look ahead.
 	const FRotator Ahead(0.f, -90.f, 0.f);
@@ -76,6 +85,16 @@ AKeeperCharacter::AKeeperCharacter()
 		Piece->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
 		Piece->bOnlyOwnerSee = true;
 	}
+
+	Spill = CreateDefaultSubobject<UPointLightComponent>(TEXT("Spill"));
+	Spill->SetupAttachment(Carry);
+	Spill->SetRelativeLocation(FVector(18.f, -8.f, 22.f));
+	Spill->IntensityUnits = ELightUnits::Candelas;
+	Spill->Intensity = 0.05f;
+	Spill->AttenuationRadius = 60.f;
+	Spill->LightColor = FColor(255, 236, 205);
+	Spill->CastShadows = false;
+	Spill->SetVisibility(false);
 
 	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
 	Flashlight->SetupAttachment(Camera);
@@ -100,6 +119,13 @@ void AKeeperCharacter::BeginPlay()
 	Super::BeginPlay();
 	StartLocation = GetActorLocation();
 	Heartbeat = KeeperAudio::Loop(RootComponent, TEXT("heartbeat_loop"));
+	for (const FName Slot : Torch->GetMaterialSlotNames())
+	{
+		if (Slot.ToString().Contains(TEXT("glass")))
+		{
+			Glass = Torch->CreateAndSetMaterialInstanceDynamic(Torch->GetMaterialIndex(Slot));
+		}
+	}
 	FKeeperSettings::Get().ApplyVolume(GetWorld());
 }
 
@@ -259,6 +285,11 @@ void AKeeperCharacter::SetFlashlight(bool bOn)
 	const bool bCanLight = bOn && Battery > 0.f;
 	FlashlightZone->bLit = bCanLight;
 	Flashlight->SetVisibility(bCanLight);
+	Spill->SetVisibility(bCanLight);
+	if (Glass)
+	{
+		Glass->SetScalarParameterValue(TEXT("Glow"), bCanLight ? GlassGlow : 0.f);
+	}
 }
 
 void AKeeperCharacter::ToggleFlashlight()
@@ -329,8 +360,27 @@ void AKeeperCharacter::UpdateHealth(float DeltaSeconds)
 	HurtFlash = FMath::Max(0.f, HurtFlash - DeltaSeconds * 1.6f);
 
 	const bool bFaint = State && State->IsPlaying() && Health < 50.f;
-	KeeperAudio::Drive(Heartbeat, bFaint ? FMath::GetMappedRangeValueClamped(FVector2D(50.f, 15.f), FVector2D(0.35f, 1.f), Health) : 0.f,
-		DeltaSeconds);
+	const float Faint = bFaint ? FMath::GetMappedRangeValueClamped(FVector2D(50.f, 15.f), FVector2D(0.35f, 1.f), Health) : 0.f;
+	KeeperAudio::Drive(Heartbeat, FMath::Max(Faint, Dread()), DeltaSeconds);
+}
+
+float AKeeperCharacter::Dread() const
+{
+	const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>();
+	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	if (!Mode || !State || !State->IsPlaying() || GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->IsLit(GetActorLocation()))
+	{
+		return 0.f;
+	}
+	float Nearest = TNumericLimits<float>::Max();
+	for (const AKeeperCreature* Creature : Mode->GetCreatures())
+	{
+		if (IsValid(Creature))
+		{
+			Nearest = FMath::Min(Nearest, static_cast<float>(FVector::Dist2D(Creature->GetActorLocation(), GetActorLocation())));
+		}
+	}
+	return FMath::GetMappedRangeValueClamped(FVector2D(900.f, 250.f), FVector2D(0.f, 0.8f), Nearest);
 }
 
 void AKeeperCharacter::UpdateBody(float DeltaSeconds)
@@ -365,7 +415,7 @@ void AKeeperCharacter::UpdateBody(float DeltaSeconds)
 	Sway = FMath::RInterpTo(Sway, Wanted, DeltaSeconds, 7.f);
 	const float Breathe = FMath::Sin(Time * 1.7f) * 0.35f;
 	Carry->SetRelativeLocation(CarryRest + FVector(0.f, Swing * 1.4f * BobAmount, Dip * 1.8f * BobAmount + Breathe));
-	Carry->SetRelativeRotation(Sway);
+	Carry->SetRelativeRotation(CarryTilt + Sway);
 
 	const bool bSprinting = Speed > WalkSpeed + 50.f;
 	const float Fov = FKeeperSettings::Get().FieldOfView + (bSprinting ? 7.f : 0.f);

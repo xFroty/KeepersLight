@@ -9,6 +9,8 @@ struct FKeeperSettings
 	float Volume = 0.8f;
 	bool bInvertY = false;
 	float FieldOfView = 90.f;
+	/** Exposure added to the picture, in stops. */
+	float Brightness = 0.f;
 
 	static FKeeperSettings& Get();
 

@@ -20,6 +20,7 @@ FKeeperSettings& FKeeperSettings::Get()
 		GConfig->GetFloat(Section, TEXT("Volume"), Settings.Volume, GGameUserSettingsIni);
 		GConfig->GetBool(Section, TEXT("InvertY"), Settings.bInvertY, GGameUserSettingsIni);
 		GConfig->GetFloat(Section, TEXT("FieldOfView"), Settings.FieldOfView, GGameUserSettingsIni);
+		GConfig->GetFloat(Section, TEXT("Brightness"), Settings.Brightness, GGameUserSettingsIni);
 	}
 	return Settings;
 }
@@ -30,6 +31,7 @@ void FKeeperSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("Volume"), Volume, GGameUserSettingsIni);
 	GConfig->SetBool(Section, TEXT("InvertY"), bInvertY, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("FieldOfView"), FieldOfView, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("Brightness"), Brightness, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 

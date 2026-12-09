@@ -65,7 +65,7 @@ void AKeeperHUD::BeginPlay()
 		Lamps.Add(*It);
 	}
 
-	MakeVignette();
+	MakeShading();
 	if (GEngine && GEngine->GameViewport)
 	{
 		Overlay = Scaled(SNew(SKeeperHud, this));
@@ -117,24 +117,34 @@ TSharedRef<SWidget> AKeeperHUD::Scaled(const TSharedRef<SWidget>& Content) const
 		];
 }
 
-void AKeeperHUD::MakeVignette()
+void AKeeperHUD::MakeShading()
 {
 	constexpr int32 Size = 256;
-	TArray<FColor> Pixels;
-	Pixels.SetNumUninitialized(Size * Size);
-	for (int32 Y = 0; Y < Size; ++Y)
+	const auto Make = [](TFunctionRef<float(float, float)> Alpha)
 	{
-		for (int32 X = 0; X < Size; ++X)
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(Size * Size);
+		for (int32 Y = 0; Y < Size; ++Y)
 		{
-			const FVector2D Offset((X + 0.5f) / Size * 2.f - 1.f, (Y + 0.5f) / Size * 2.f - 1.f);
-			const float Edge = FMath::SmoothStep(0.45f, 1.3f, static_cast<float>(Offset.Size()));
-			Pixels[Y * Size + X] = FColor(255, 255, 255, static_cast<uint8>(Edge * 255.f));
+			for (int32 X = 0; X < Size; ++X)
+			{
+				const float A = Alpha((X + 0.5f) / Size, (Y + 0.5f) / Size);
+				Pixels[Y * Size + X] = FColor(255, 255, 255, static_cast<uint8>(FMath::Clamp(A, 0.f, 1.f) * 255.f));
+			}
 		}
-	}
-	VignetteTexture = UTexture2D::CreateTransient(Size, Size, PF_B8G8R8A8, NAME_None,
-		TConstArrayView64<uint8>(reinterpret_cast<const uint8*>(Pixels.GetData()), Pixels.Num() * sizeof(FColor)));
+		return UTexture2D::CreateTransient(Size, Size, PF_B8G8R8A8, NAME_None,
+			TConstArrayView64<uint8>(reinterpret_cast<const uint8*>(Pixels.GetData()), Pixels.Num() * sizeof(FColor)));
+	};
+
+	VignetteTexture = Make([](float X, float Y)
+	{
+		return FMath::SmoothStep(0.45f, 1.3f, FMath::Sqrt(FMath::Square(X * 2.f - 1.f) + FMath::Square(Y * 2.f - 1.f)));
+	});
+	ShadeTexture = Make([](float X, float Y) { return 1.f - FMath::SmoothStep(0.2f, 1.f, X); });
 	Vignette.SetResourceObject(VignetteTexture);
 	Vignette.ImageSize = FVector2D(Size, Size);
+	Shade.SetResourceObject(ShadeTexture);
+	Shade.ImageSize = FVector2D(Size, Size);
 }
 
 void AKeeperHUD::OpenMenu(EKeeperMenuPage Page)

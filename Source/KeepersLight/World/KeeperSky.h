@@ -31,6 +31,9 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Applies the brightness the player chose; also used while the game is paused. */
+	void RefreshBrightness();
+
 private:
 	/** DayAmount is 0 at night and 1 in full daylight; Flash is lightning, 0 to 1. */
 	void Apply(float DayAmount, float SunProgress, float Flash);
