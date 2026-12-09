@@ -85,6 +85,7 @@ void SKeeperMenu::Show(EKeeperMenuPage Page)
 	case EKeeperMenuPage::Pause: Content->SetContent(MakePause()); break;
 	case EKeeperMenuPage::Settings: Content->SetContent(MakeSettings()); break;
 	case EKeeperMenuPage::HowToPlay: Content->SetContent(MakeHowToPlay()); break;
+	case EKeeperMenuPage::Credits: Content->SetContent(MakeCredits()); break;
 	}
 }
 
@@ -131,6 +132,8 @@ TSharedRef<SWidget> SKeeperMenu::MakeTitle()
 		[ MakeButton(INVTEXT("HOW TO PLAY"), [this] { Show(EKeeperMenuPage::HowToPlay); }) ]
 		+ SVerticalBox::Slot().AutoHeight()
 		[ MakeButton(INVTEXT("SETTINGS"), [this] { Show(EKeeperMenuPage::Settings); }) ]
+		+ SVerticalBox::Slot().AutoHeight()
+		[ MakeButton(INVTEXT("CREDITS"), [this] { Show(EKeeperMenuPage::Credits); }) ]
 		+ SVerticalBox::Slot().AutoHeight()
 		[ MakeButton(INVTEXT("QUIT"), [this] { Owner->QuitGame(); }) ];
 }
@@ -285,6 +288,30 @@ TSharedRef<SWidget> SKeeperMenu::MakeSettings()
 				Show(Root);
 			})
 		];
+}
+
+TSharedRef<SWidget> SKeeperMenu::MakeCredits()
+{
+	const auto Paragraph = [](const FText& Words, const FSlateFontInfo& Font, const FLinearColor& Color)
+	{
+		return SNew(STextBlock).Font(Font).ColorAndOpacity(Color).WrapTextAt(600.f).Text(Words);
+	};
+
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 24.f)
+		[ SNew(STextBlock).Font(Title(40.f, 120)).ColorAndOpacity(Ivory).Text(INVTEXT("CREDITS")) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
+		[ Paragraph(INVTEXT("A game by xFroty. The island, lighthouse, creature, sounds and code were made for it and are free under the MIT License."), Body(22.f), Ivory) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
+		[ Paragraph(INVTEXT("github.com/xFroty/KeepersLight"), Body(21.f), Amber) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
+		[ Paragraph(INVTEXT("Scanned rocks, props and surfaces from Poly Haven (polyhaven.com), released under CC0."), Body(22.f), Ivory) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
+		[ Paragraph(INVTEXT("Typefaces Cinzel and EB Garamond, under the SIL Open Font License."), Body(22.f), Ivory) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 22.f, 0.f, 0.f)
+		[ Paragraph(INVTEXT("Keeper's Light uses Unreal\u00AE Engine. Unreal\u00AE is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere. Unreal\u00AE Engine, Copyright 1998 \u2013 2026, Epic Games, Inc. All rights reserved."), Body(17.f), Dim) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 30.f, 0.f, 0.f)
+		[ MakeButton(INVTEXT("BACK"), [this] { Show(Root); }) ];
 }
 
 TSharedRef<SWidget> SKeeperMenu::MakeHowToPlay()

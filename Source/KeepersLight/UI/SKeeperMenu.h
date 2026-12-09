@@ -11,7 +11,8 @@ enum class EKeeperMenuPage : uint8
 	Title,
 	Pause,
 	Settings,
-	HowToPlay
+	HowToPlay,
+	Credits
 };
 
 /** The title screen, the pause menu and the settings behind both. */
@@ -34,6 +35,7 @@ private:
 	TSharedRef<SWidget> MakePause();
 	TSharedRef<SWidget> MakeSettings();
 	TSharedRef<SWidget> MakeHowToPlay();
+	TSharedRef<SWidget> MakeCredits();
 	TSharedRef<SWidget> MakeButton(const FText& Label, TFunction<void()> Action, float Size = 24.f);
 	TSharedRef<SWidget> MakeSlider(const FText& Label, TFunction<float()> Get, TFunction<void(float)> Set,
 		TFunction<FString()> Readout);

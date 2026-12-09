@@ -120,7 +120,8 @@ void UKeeperTour::Plan()
 	// The menu pages, which nothing else ever opens.
 	for (const TPair<const TCHAR*, EKeeperMenuPage>& Page : { TPair<const TCHAR*, EKeeperMenuPage>(TEXT("01b_howto"), EKeeperMenuPage::HowToPlay),
 		TPair<const TCHAR*, EKeeperMenuPage>(TEXT("01c_settings"), EKeeperMenuPage::Settings),
-		TPair<const TCHAR*, EKeeperMenuPage>(TEXT("01d_pause"), EKeeperMenuPage::Pause) })
+		TPair<const TCHAR*, EKeeperMenuPage>(TEXT("01d_pause"), EKeeperMenuPage::Pause),
+		TPair<const TCHAR*, EKeeperMenuPage>(TEXT("01e_credits"), EKeeperMenuPage::Credits) })
 	{
 		Add(Page.Key, FVector(-700, 0, 265), FVector(900, 0, 700), [this, Which = Page.Value]
 		{
