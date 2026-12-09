@@ -12,6 +12,7 @@
 #include "Misc/Paths.h"
 #include "Player/KeeperCharacter.h"
 #include "UnrealClient.h"
+#include "World/KeeperFuseBox.h"
 #include "World/KeeperGenerator.h"
 #include "World/KeeperLamp.h"
 #include "World/KeeperLighthouse.h"
@@ -84,11 +85,12 @@ void UKeeperSmokeTest::BuildSteps()
 	if (IsLoseRun())
 	{
 		Add(2.f, [this] { State()->SkipPhase(); Stand(DarkSpot); });
-		Add(40.f, [this]
+		Add(70.f, [this]
 		{
 			Check(State()->GetOutcome() == EKeeperOutcome::Lost, TEXT("Standing in the dark ends the run"));
-			Shot(TEXT("lost"));
-		});
+			Check(State()->GetLoss() == EKeeperLoss::Taken, TEXT("Something from the sea took the keeper"));
+		}, [this] { return State()->GetOutcome() != EKeeperOutcome::Playing; });
+		Add(5.f, [this] { Shot(TEXT("lost")); });
 		Add(2.f, [this] { Finish(); });
 		return;
 	}
@@ -100,7 +102,9 @@ void UKeeperSmokeTest::BuildSteps()
 		Check(FindAll<AKeeperLighthouse>(GetWorld()).Num() == 1, TEXT("The map has the lighthouse"));
 		Check(!FindAll<AKeeperPickup>(GetWorld()).IsEmpty(), TEXT("The map has resources"));
 		Check(FindAll<AKeeperGenerator>(GetWorld()).Num() == 1, TEXT("The map has one generator"));
-		Check(!FindAll<AKeeperLamp>(GetWorld()).IsEmpty(), TEXT("The map has fire baskets"));
+		Check(!FindAll<AKeeperLamp>(GetWorld()).IsEmpty(), TEXT("The map has fire barrels"));
+		Check(FindAll<AKeeperFuseBox>(GetWorld()).Num() == 1, TEXT("The map has the breaker box"));
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStormDamage = false;
 		Shot(TEXT("day"));
 	});
 
@@ -147,10 +151,14 @@ void UKeeperSmokeTest::BuildSteps()
 	{
 		State()->SkipPhase();
 		Check(State()->IsNight(), TEXT("Night falls"));
-		Check(GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures().Num() == 1, TEXT("One creature on night 1"));
 		Stand(DarkSpot);
 		HealthBefore = Player()->GetHealth();
 	});
+	Add(9.f, [this]
+	{
+		Check(GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures().Num() == 1, TEXT("One creature on night 1"));
+		HealthBefore = Player()->GetHealth();
+	}, [this] { return !GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures().IsEmpty(); });
 	Add(60.f, [this]
 	{
 		Check(Player()->GetHealth() < HealthBefore, TEXT("The creature reaches and hurts a keeper in the dark"));
@@ -185,9 +193,42 @@ void UKeeperSmokeTest::BuildSteps()
 		Shot(TEXT("flashlight"));
 	});
 
+	// The storm takes the power away and the keeper brings it back.
 	Add(1.f, [this]
 	{
 		Player()->SetFlashlight(false);
+		Stand(FVector(-150.f, -250.f, 200.f));
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->Strike(EKeeperStormEvent::BreakerTrips);
+		Check(!FindAll<AKeeperGenerator>(GetWorld())[0]->IsPowering(), TEXT("A tripped breaker puts the lamps out"));
+	});
+	Add(1.5f, [this]
+	{
+		Check(State()->GetDarkness() > 0.5f, TEXT("A dark lamp is counted against the ship"));
+		AKeeperGenerator* Generator = FindAll<AKeeperGenerator>(GetWorld())[0];
+		FindAll<AKeeperFuseBox>(GetWorld())[0]->Interact(*Player());
+		Check(Generator->IsPowering(), TEXT("Resetting the breaker brings the lamps back"));
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->Strike(EKeeperStormEvent::GeneratorStalls);
+		Check(!Generator->IsRunning(), TEXT("The storm can stall the generator"));
+		Generator->Interact(*Player());
+		Check(Generator->IsRunning(), TEXT("Cranking starts it again"));
+	});
+
+	// The breaker box can be seen and aimed at.
+	Add(1.f, [this]
+	{
+		const AActor* Box = FindAll<AKeeperFuseBox>(GetWorld())[0];
+		const FVector Front = Box->GetActorLocation() + Box->GetActorForwardVector() * 170.f;
+		Stand(FVector(Front.X, Front.Y, Box->GetActorLocation().Z + 40.f));
+		LookAt(Box->GetActorLocation());
+	});
+	Add(0.5f, [this]
+	{
+		Check(Cast<AKeeperFuseBox>(Player()->GetFocused()) != nullptr, TEXT("Looking at the breaker box focuses it"));
+		Shot(TEXT("breaker"));
+	});
+
+	Add(1.f, [this]
+	{
 		Stand(FVector(-150.f, -250.f, 200.f));
 		for (int32 Index = 0; Index < 10 && State()->IsPlaying(); ++Index)
 		{
@@ -214,6 +255,7 @@ void UKeeperSmokeTest::Check(bool bPassed, const FString& What)
 void UKeeperSmokeTest::Shot(const FString& Name)
 {
 	FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Smoke") / (Name + TEXT(".png")), true, false);
+	UE_LOG(LogKeepersLight, Display, TEXT("SMOKE shot %s"), *Name);
 }
 
 void UKeeperSmokeTest::Finish()

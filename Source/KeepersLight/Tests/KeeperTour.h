@@ -27,6 +27,10 @@ private:
 		FVector Target;
 		/** Runs when the camera arrives, before the picture. */
 		TFunction<void()> Prepare;
+		/** Whether the HUD and menus are in the picture. */
+		bool bInterface = false;
+		/** Extra seconds to wait before this picture. */
+		float Linger = 0.f;
 	};
 
 	void Plan();

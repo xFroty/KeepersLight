@@ -12,9 +12,11 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Player/KeeperCharacter.h"
+#include "Player/KeeperHUD.h"
 #include "UnrealClient.h"
 #include "World/KeeperGenerator.h"
 #include "World/KeeperLamp.h"
+#include "World/KeeperShip.h"
 
 namespace
 {
@@ -74,10 +76,10 @@ void UKeeperTour::Tick(float DeltaSeconds)
 			Stops[Next].Prepare();
 		}
 	}
-	if (bArrived && Waited >= Settle)
+	if (bArrived && Waited >= Settle + Stops[Next].Linger)
 	{
 		const FString File = FPaths::ProjectSavedDir() / TEXT("Tour") / (Stops[Next].Name + TEXT(".png"));
-		FScreenshotRequest::RequestScreenshot(File, true, false);
+		FScreenshotRequest::RequestScreenshot(File, Stops[Next].bInterface, false);
 		UE_LOG(LogKeepersLight, Display, TEXT("TOUR %s fps=%.0f"), *Stops[Next].Name, 1.f / FMath::Max(DeltaSeconds, 0.001f));
 		++Next;
 		bArrived = false;
@@ -95,12 +97,25 @@ void UKeeperTour::MoveTo(const FStop& Stop)
 
 void UKeeperTour::Plan()
 {
-	const auto Add = [this](const TCHAR* Name, const FVector& Eye, const FVector& Target, TFunction<void()> Prepare = nullptr)
+	const auto Add = [this](const TCHAR* Name, const FVector& Eye, const FVector& Target,
+		TFunction<void()> Prepare = nullptr, bool bInterface = false)
 	{
-		Stops.Add({ Name, Eye, Target, MoveTemp(Prepare) });
+		Stops.Add({ Name, Eye, Target, MoveTemp(Prepare), bInterface });
 	};
 
-	Add(TEXT("01_start"), FVector(-700, 0, 265), FVector(900, 0, 700));
+	// With -KeeperTourTitle the tour starts on the title screen and begins the run from it.
+	const bool bTitle = FParse::Param(FCommandLine::Get(), TEXT("KeeperTourTitle"));
+	if (bTitle)
+	{
+		Add(TEXT("00_title"), FVector(-700, 0, 265), FVector(900, 0, 700), nullptr, true);
+	}
+	Add(TEXT("01_start"), FVector(-700, 0, 265), FVector(900, 0, 700), [this, bTitle]
+	{
+		if (bTitle)
+		{
+			Cast<AKeeperHUD>(GetWorld()->GetFirstPlayerController()->GetHUD())->Begin();
+		}
+	}, true);
 	Add(TEXT("02_aerial"), FVector(-6800, -4800, 3600), FVector(0, 0, 0));
 	Add(TEXT("03_shore"), FVector(-2500, -2200, 270), FVector(-3600, -3000, 40));
 	Add(TEXT("04_yard"), FVector(-420, -80, 280), FVector(250, -700, 120));
@@ -111,8 +126,9 @@ void UKeeperTour::Plan()
 
 	Add(TEXT("09_night_dark"), FVector(-700, 0, 265), FVector(900, 0, 700), [this]
 	{
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStormDamage = false;
 		GetWorld()->GetGameState<AKeeperGameState>()->SkipPhase();
-	});
+	}, true);
 	Add(TEXT("10_night_lit"), FVector(-700, 0, 265), FVector(900, 0, 700), [this]
 	{
 		AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
@@ -134,6 +150,7 @@ void UKeeperTour::Plan()
 	Add(TEXT("11_night_fire"), FVector(-1130, 720, 260), FVector(-900, 900, 170));
 	Add(TEXT("12_night_creature"), FVector(-2600, -1200, 265), FVector(-2270, -1200, 220), [this]
 	{
+		// Creatures arrive one by one; the earlier stops gave the first one time.
 		AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
 		Player->SetFlashlight(true);
 		for (AKeeperCreature* Creature : GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures())
@@ -151,5 +168,28 @@ void UKeeperTour::Plan()
 	Add(TEXT("14_night_shore"), FVector(-2500, -2200, 270), FVector(-3600, -3000, 40), [this]
 	{
 		Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0))->SetFlashlight(true);
-	});
+	}, true);
+	Add(TEXT("15_fusebox"), FVector(300, -520, 260), FVector(694, -165, 250), [this]
+	{
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->Strike(EKeeperStormEvent::BreakerTrips);
+	}, true);
+	// The last night: the Marigold is out there. Then the ending.
+	Add(TEXT("16_ship"), FVector(900, 380, 2150), FVector(2600, 12500, 600), [this]
+	{
+		AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+		while (State->IsPlaying() && !(State->IsNight() && State->GetClock().DayNumber == 3))
+		{
+			State->SkipPhase();
+		}
+		if (AKeeperShip* Ship = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetShip())
+		{
+			Ship->SetActorLocation(FVector(2600, 12500, 40));
+			Ship->Sail(FVector(170, 0, 0));
+		}
+	}, true);
+	Add(TEXT("17_won"), FVector(-700, 0, 265), FVector(900, 0, 700), [this]
+	{
+		GetWorld()->GetGameState<AKeeperGameState>()->SkipPhase();
+	}, true);
+	Stops.Last().Linger = 11.f;
 }

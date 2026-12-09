@@ -1,6 +1,7 @@
 #include "Misc/AutomationTest.h"
 #include "Rules/KeeperClock.h"
 #include "Rules/KeeperCreatureRules.h"
+#include "Rules/KeeperNight.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -51,6 +52,30 @@ bool FKeeperCreatureRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Cone lights what is ahead"), IsInLight(FVector(500, 50, 0), Origin, Forward, 1000.f, 25.f));
 	TestFalse(TEXT("Cone misses what is beside"), IsInLight(FVector(100, 400, 0), Origin, Forward, 1000.f, 25.f));
 	TestFalse(TEXT("Cone misses what is behind"), IsInLight(FVector(-500, 0, 0), Origin, Forward, 1000.f, 25.f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKeeperNightRulesTest, "KeepersLight.Rules.Night",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FKeeperNightRulesTest::RunTest(const FString& Parameters)
+{
+	int32 Beats = 0;
+	for (int32 Night = 1; Night <= 3; ++Night)
+	{
+		TestEqual(TEXT("One more creature each night"), KeeperNightRules::Creatures(Night), Night);
+		TestTrue(TEXT("A walking keeper can still get away"), KeeperNightRules::HuntSpeed(Night) < 400.f);
+
+		const TArray<FKeeperStormBeat> Storm = KeeperNightRules::Storm(Night);
+		TestTrue(TEXT("Each storm is at least as rough as the last"), Storm.Num() >= Beats);
+		Beats = Storm.Num();
+		float Previous = 0.f;
+		for (const FKeeperStormBeat& Beat : Storm)
+		{
+			TestTrue(TEXT("Beats are in order and inside the night"), Beat.At > Previous && Beat.At < 0.9f);
+			Previous = Beat.At;
+		}
+	}
 	return true;
 }
 
