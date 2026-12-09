@@ -2,6 +2,46 @@
 
 Each asset used by the game gets a row here before it is added.
 
-| Asset | Source | License | Included in repository |
-|---|---|---|---|
-| None yet | | | |
+Everything below is from [Poly Haven](https://polyhaven.com) and released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). `Tools/fetch_assets.py` downloads exactly this list.
+
+| Asset | Kind | Source | License | Included in repository |
+|---|---|---|---|---|
+| coastal_cliff_01 | Model | https://polyhaven.com/a/coastal_cliff_01 | CC0 | Yes |
+| coastal_cliff_02 | Model | https://polyhaven.com/a/coastal_cliff_02 | CC0 | Yes |
+| coast_rocks_01 | Model | https://polyhaven.com/a/coast_rocks_01 | CC0 | Yes |
+| coast_rocks_05 | Model | https://polyhaven.com/a/coast_rocks_05 | CC0 | Yes |
+| coast_land_rocks_02 | Model | https://polyhaven.com/a/coast_land_rocks_02 | CC0 | Yes |
+| boulder_01 | Model | https://polyhaven.com/a/boulder_01 | CC0 | Yes |
+| rock_09 | Model | https://polyhaven.com/a/rock_09 | CC0 | Yes |
+| rock_07 | Model | https://polyhaven.com/a/rock_07 | CC0 | Yes |
+| rock_moss_set_01 | Model | https://polyhaven.com/a/rock_moss_set_01 | CC0 | Yes |
+| grass_medium_01 | Model | https://polyhaven.com/a/grass_medium_01 | CC0 | Yes |
+| grass_medium_02 | Model | https://polyhaven.com/a/grass_medium_02 | CC0 | Yes |
+| dead_tree_trunk | Model | https://polyhaven.com/a/dead_tree_trunk | CC0 | Yes |
+| dead_tree_trunk_02 | Model | https://polyhaven.com/a/dead_tree_trunk_02 | CC0 | Yes |
+| dry_branches_medium_01 | Model | https://polyhaven.com/a/dry_branches_medium_01 | CC0 | Yes |
+| tree_stump_01 | Model | https://polyhaven.com/a/tree_stump_01 | CC0 | Yes |
+| portable_generator | Model | https://polyhaven.com/a/portable_generator | CC0 | Yes |
+| barrel_stove | Model | https://polyhaven.com/a/barrel_stove | CC0 | Yes |
+| metal_jerrycan | Model | https://polyhaven.com/a/metal_jerrycan | CC0 | Yes |
+| metal_toolbox | Model | https://polyhaven.com/a/metal_toolbox | CC0 | Yes |
+| Barrel_01 | Model | https://polyhaven.com/a/Barrel_01 | CC0 | Yes |
+| barrel_03 | Model | https://polyhaven.com/a/barrel_03 | CC0 | Yes |
+| wooden_crate_01 | Model | https://polyhaven.com/a/wooden_crate_01 | CC0 | Yes |
+| wooden_crate_02 | Model | https://polyhaven.com/a/wooden_crate_02 | CC0 | Yes |
+| lifebuoy | Model | https://polyhaven.com/a/lifebuoy | CC0 | Yes |
+| Lantern_01 | Model | https://polyhaven.com/a/Lantern_01 | CC0 | Yes |
+| old_tyre | Model | https://polyhaven.com/a/old_tyre | CC0 | Yes |
+| ocean_buoy | Model | https://polyhaven.com/a/ocean_buoy | CC0 | Yes |
+| modular_wooden_pier | Model | https://polyhaven.com/a/modular_wooden_pier | CC0 | Yes |
+| rocky_terrain_02 | Texture | https://polyhaven.com/a/rocky_terrain_02 | CC0 | Yes |
+| coast_sand_rocks_02 | Texture | https://polyhaven.com/a/coast_sand_rocks_02 | CC0 | Yes |
+| mossy_rock | Texture | https://polyhaven.com/a/mossy_rock | CC0 | Yes |
+| white_plaster_rough_02 | Texture | https://polyhaven.com/a/white_plaster_rough_02 | CC0 | Yes |
+| rustic_stone_wall_02 | Texture | https://polyhaven.com/a/rustic_stone_wall_02 | CC0 | Yes |
+| rusty_painted_metal | Texture | https://polyhaven.com/a/rusty_painted_metal | CC0 | Yes |
+| weathered_planks | Texture | https://polyhaven.com/a/weathered_planks | CC0 | Yes |
+
+The island, sea, lighthouse, shed, floodlight mast, flames, rain and the creature are original, made by the scripts in `Tools/blender/` and covered by this repository's license.
+
+The cloud material comes with Unreal Engine and is referenced, not copied.
