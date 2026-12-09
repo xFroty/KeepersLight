@@ -2,6 +2,7 @@
 
 #include "Creature/KeeperCreature.h"
 #include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
@@ -106,6 +107,19 @@ void UKeeperSmokeTest::BuildSteps()
 		Check(FindAll<AKeeperFuseBox>(GetWorld()).Num() == 1, TEXT("The map has the breaker box"));
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStormDamage = false;
 		Shot(TEXT("day"));
+	});
+
+	// Walk a few steps the way the movement keys would. Everything below teleports,
+	// so without this a keeper who cannot move at all would still pass.
+	Add(0.1f, [this] { WalkFrom = Player()->GetActorLocation(); });
+	Add(1.5f, [this]
+	{
+		Check(Player()->GetCharacterMovement()->IsMovingOnGround(), TEXT("The keeper stands on the ground"));
+		Check(FVector::Dist2D(Player()->GetActorLocation(), WalkFrom) > 300.f, TEXT("The keeper can walk"));
+	}, [this]
+	{
+		Player()->AddMovementInput(FVector::ForwardVector);
+		return false;
 	});
 
 	// Look at one pickup and use it the way the player would.
@@ -213,14 +227,14 @@ void UKeeperSmokeTest::BuildSteps()
 		Check(Generator->IsRunning(), TEXT("Cranking starts it again"));
 	});
 
-	// The breaker box can be seen and aimed at.
+	// The breaker box can be seen and aimed at by someone standing on the ground.
 	Add(1.f, [this]
 	{
 		const AActor* Box = FindAll<AKeeperFuseBox>(GetWorld())[0];
 		const FVector Front = Box->GetActorLocation() + Box->GetActorForwardVector() * 170.f;
-		Stand(FVector(Front.X, Front.Y, Box->GetActorLocation().Z + 40.f));
-		LookAt(Box->GetActorLocation());
+		Stand(FVector(Front.X, Front.Y, Box->GetActorLocation().Z - 50.f));
 	});
+	Add(0.7f, [this] { LookAt(FindAll<AKeeperFuseBox>(GetWorld())[0]->GetActorLocation()); });
 	Add(0.5f, [this]
 	{
 		Check(Cast<AKeeperFuseBox>(Player()->GetFocused()) != nullptr, TEXT("Looking at the breaker box focuses it"));

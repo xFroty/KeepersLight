@@ -65,7 +65,8 @@ private:
 	void PressUse();
 	void ReleaseUse();
 	void ToggleFlashlight();
-	void Restart();
+	/** The R key after a run ends. Not called Restart: APawn has a virtual by that name that sets up walking. */
+	void PlayAgain();
 	void Pause();
 
 	void UpdateFocus();

@@ -43,4 +43,5 @@ private:
 	float Waited = 0.f;
 	int32 Failures = 0;
 	float HealthBefore = 0.f;
+	FVector WalkFrom = FVector::ZeroVector;
 };

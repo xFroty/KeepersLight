@@ -174,7 +174,7 @@ void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Enhanced->BindAction(UseAction, ETriggerEvent::Started, this, &AKeeperCharacter::PressUse);
 	Enhanced->BindAction(UseAction, ETriggerEvent::Completed, this, &AKeeperCharacter::ReleaseUse);
 	Enhanced->BindAction(FlashlightAction, ETriggerEvent::Started, this, &AKeeperCharacter::ToggleFlashlight);
-	Enhanced->BindAction(RestartAction, ETriggerEvent::Started, this, &AKeeperCharacter::Restart);
+	Enhanced->BindAction(RestartAction, ETriggerEvent::Started, this, &AKeeperCharacter::PlayAgain);
 	Enhanced->BindAction(PauseAction, ETriggerEvent::Started, this, &AKeeperCharacter::Pause);
 }
 
@@ -470,7 +470,7 @@ void AKeeperCharacter::Look(const FInputActionValue& Value)
 	AddControllerPitchInput(Settings.bInvertY ? Axis.Y : -Axis.Y);
 }
 
-void AKeeperCharacter::Restart()
+void AKeeperCharacter::PlayAgain()
 {
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
 	if (State && State->HasStarted() && !State->IsPlaying())
