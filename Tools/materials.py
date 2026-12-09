@@ -370,6 +370,31 @@ def drowned_skin(folder, textures):
     return g.finish()
 
 
+def worn(folder, name, color, roughness, grain_cm, bump):
+    """Cloth or leather: a flat colour broken up by noise, with a fine grain in the surface."""
+    g = Graph(folder, name, two_sided=True)
+    local = g.node(unreal.MaterialExpressionLocalPosition)
+    g.to(g.custom(NOISE + """
+float2 A = float2(P.x + P.z * 0.7, P.y - P.z * 0.4);
+float Blotch = N.n(A / 6.0) * 0.6 + N.n(A / 1.7) * 0.4;
+float Grain = N.n(A / %.3f);
+return Color * (0.6 + 0.65 * Blotch) * (0.88 + 0.24 * Grain);
+""" % grain_cm, 3, P=local, Color=g.vector("Color", color)), P.MP_BASE_COLOR)
+    g.to(g.custom(NOISE + """
+float2 A = float2(P.x + P.z * 0.7, P.y - P.z * 0.4);
+return saturate(%.2f + (N.n(A / 3.0) - 0.5) * 0.3);
+""" % roughness, 1, P=local), P.MP_ROUGHNESS)
+    uv = g.node(unreal.MaterialExpressionTextureCoordinate)
+    g.to(g.custom(NOISE + """
+float2 At = UV * 90.0;
+float Here = N.n(At);
+float2 Slope = float2(N.n(At + float2(0.3, 0)) - Here, N.n(At + float2(0, 0.3)) - Here);
+return normalize(float3(-Slope * %.2f, 1));
+""" % bump, 3, UV=uv), P.MP_NORMAL)
+    g.to(g.constant(0.35), P.MP_SPECULAR)
+    return g.finish()
+
+
 def scan_master(folder, textures, weather):
     """One surface for every scanned model, so they ship with the game and get wet in the rain."""
     g = Graph(folder, "M_Scan", used_with_nanite=True, used_with_instanced_static_meshes=True)
@@ -446,4 +471,16 @@ def build(folder, texture_folder, shape):
         "DrownedSkin": drowned_skin(folder, textures),
         "DrownedEyes": glowing(folder, "M_DrownedEyes", (0.6, 1.0, 0.75), 18.0,
                                shading_model=unlit, used_with_skeletal_mesh=True),
+        # The keeper's own hand: a leather glove and a yellow oilskin.
+        "Glove": worn(folder, "M_Glove", (0.045, 0.026, 0.015), 0.6, 0.35, 0.5),
+        "Sleeve": worn(folder, "M_Oilskin", (0.42, 0.24, 0.016), 0.38, 0.5, 0.25),
+        "SleeveTrim": worn(folder, "M_OilskinTrim", (0.12, 0.07, 0.012), 0.5, 0.4, 0.3),
+        # The Marigold. Her lamps burn bright enough to be seen through the weather.
+        "ShipHull": make("ShipHull", "rusty_painted_metal", (0.09, 0.03, 0.025), Metallic=0.2),
+        "ShipDeck": make("ShipDeck", "weathered_planks", (0.4, 0.32, 0.25)),
+        "ShipWhite": make("ShipWhite", "white_plaster_rough_02", (0.7, 0.68, 0.62), Bleach=0.9),
+        "ShipFunnel": make("ShipFunnel", "rusty_painted_metal", (0.45, 0.07, 0.03), Metallic=0.2),
+        "ShipLights": glowing(folder, "M_ShipLights", (1.0, 0.66, 0.3), 45.0, shading_model=unlit),
+        "Cable": worn(folder, "M_Cable", (0.012, 0.012, 0.012), 0.5, 0.6, 0.2),
+        "FuseLamp": glowing(folder, "M_FuseLamp", (0.1, 1.0, 0.25), 0.0),
     }

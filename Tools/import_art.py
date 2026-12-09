@@ -196,7 +196,8 @@ def move_to(path, target):
 
 def import_models(built, report):
     """The pieces modelled by our own Blender scripts."""
-    for name in ("SM_Island", "SM_Sea", "SM_Lighthouse", "SM_Lens", "SM_Flames", "SM_Rain", "SM_Shed", "SM_Mast"):
+    for name in ("SM_Island", "SM_Sea", "SM_Lighthouse", "SM_Lens", "SM_Flames", "SM_Rain", "SM_Shed", "SM_Mast",
+                 "SM_Hand", "SM_Steamer", "SM_FuseBox"):
         staging = ART + "/Staging/" + name
         import_file(os.path.join(SOURCE, "models", name + ".glb"), staging)
         meshes = assets_in(staging, "StaticMesh")
@@ -214,7 +215,7 @@ def import_models(built, report):
             mesh.set_material(index, built[wanted])
 
         set_nanite(mesh, name in ("SM_Lighthouse", "SM_Shed", "SM_Mast"))
-        if name in ("SM_Island", "SM_Lighthouse", "SM_Shed", "SM_Mast"):
+        if name in ("SM_Island", "SM_Lighthouse", "SM_Shed", "SM_Mast", "SM_FuseBox"):
             collide_with_triangles(mesh)
         library.save_loaded_asset(mesh)
         library.delete_directory(staging)

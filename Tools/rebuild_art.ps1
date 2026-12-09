@@ -20,7 +20,7 @@ if (Get-Process UnrealEditor* -ErrorAction SilentlyContinue) {
 python (Join-Path $PSScriptRoot "fetch_assets.py") (Join-Path $source "polyhaven")
 if ($LASTEXITCODE -ne 0) { throw "Download failed." }
 
-foreach ($script in "build_models.py", "build_creature.py") {
+foreach ($script in "build_models.py", "build_creature.py", "build_props.py") {
     & $Blender --background --python-exit-code 1 --python (Join-Path $PSScriptRoot "blender\$script") -- (Join-Path $source "models")
     if ($LASTEXITCODE -ne 0) { throw "Blender failed in $script." }
 }
