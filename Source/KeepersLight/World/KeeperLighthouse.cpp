@@ -4,6 +4,7 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
+#include "Game/KeeperGameState.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "World/KeeperArt.h"
 #include "World/KeeperGenerator.h"
@@ -77,7 +78,10 @@ void AKeeperLighthouse::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	const bool bPowered = Generator.IsValid() && Generator->IsRunning();
+	// On the title screen the lamp is already turning.
+	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	const bool bTitle = State && !State->HasStarted();
+	const bool bPowered = bTitle || (Generator.IsValid() && Generator->IsPowering());
 	SetPowered(bPowered);
 	if (bPowered)
 	{

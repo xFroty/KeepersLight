@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "KeeperSky.generated.h"
 
+class UAudioComponent;
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UMaterialParameterCollection;
@@ -27,6 +28,7 @@ public:
 	AKeeperSky();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
@@ -34,6 +36,8 @@ private:
 	void Apply(float DayAmount, float SunProgress, float Flash);
 	void UpdateWeather(const FKeeperClock& Clock, float DayAmount, float DeltaSeconds);
 	float UpdateLightning(const FKeeperClock& Clock, float DayAmount, float DeltaSeconds);
+	/** Wind, surf, rain and the night itself. */
+	void UpdateSound(const FKeeperClock& Clock, float DayAmount, float DeltaSeconds);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UDirectionalLightComponent> Sun;
@@ -73,6 +77,25 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Sky")
 	float LightningLux = 5.f;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> WindSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> SeaSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> RainSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> NightSound;
+
+	/** Time until the thunder of the last strike arrives; negative when none is due. */
+	float ThunderIn = -1.f;
+	int32 ThunderKind = 1;
+
+	/** Seconds since the run was won, for the sunrise over the ending. */
+	float SinceWon = 0.f;
 
 	/** How wet the island is; it soaks up quickly and dries slowly. */
 	float Wetness = 0.f;

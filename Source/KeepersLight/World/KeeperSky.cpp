@@ -15,6 +15,7 @@
 #include "Materials/MaterialParameterCollection.h"
 #include "UObject/ConstructorHelpers.h"
 #include "World/KeeperArt.h"
+#include "World/KeeperAudio.h"
 
 namespace
 {
@@ -106,6 +107,15 @@ void AKeeperSky::OnConstruction(const FTransform& Transform)
 	Apply(1.f, 0.5f, 0.f);
 }
 
+void AKeeperSky::BeginPlay()
+{
+	Super::BeginPlay();
+	WindSound = KeeperAudio::Loop(RootComponent, TEXT("amb_wind"));
+	SeaSound = KeeperAudio::Loop(RootComponent, TEXT("amb_sea"));
+	RainSound = KeeperAudio::Loop(RootComponent, TEXT("amb_rain"));
+	NightSound = KeeperAudio::Loop(RootComponent, TEXT("amb_night"));
+}
+
 void AKeeperSky::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -119,9 +129,23 @@ void AKeeperSky::Tick(float DeltaSeconds)
 	const FKeeperClock& Clock = State->GetClock();
 	const float Alpha = Clock.PhaseAlpha();
 	float DayAmount = 0.f;
+	if (!State->HasStarted())
+	{
+		// Behind the title: a low evening sun.
+		UpdateWeather(Clock, 1.f, DeltaSeconds);
+		UpdateSound(Clock, 0.65f, DeltaSeconds);
+		Apply(0.28f, 0.93f, 0.f);
+		return;
+	}
 	if (Clock.bSurvived)
 	{
-		DayAmount = 1.f;
+		// The sun comes up out of the sea while the ending plays.
+		SinceWon += DeltaSeconds;
+		DayAmount = FMath::Clamp(SinceWon / 12.f, 0.f, 1.f) * 0.34f;
+		UpdateWeather(Clock, 1.f, DeltaSeconds);
+		UpdateSound(Clock, DayAmount, DeltaSeconds);
+		Apply(DayAmount, 0.05f, 0.f);
+		return;
 	}
 	else if (Clock.Phase == EKeeperPhase::Day)
 	{
@@ -133,7 +157,32 @@ void AKeeperSky::Tick(float DeltaSeconds)
 
 	const float Flash = UpdateLightning(Clock, DayAmount, DeltaSeconds);
 	UpdateWeather(Clock, DayAmount, DeltaSeconds);
+	UpdateSound(Clock, DayAmount, DeltaSeconds);
 	Apply(DayAmount, Clock.Phase == EKeeperPhase::Day ? Alpha : 1.f, Flash);
+}
+
+void AKeeperSky::UpdateSound(const FKeeperClock& Clock, float DayAmount, float DeltaSeconds)
+{
+	const float Night = 1.f - DayAmount;
+	const float Worse = FMath::Clamp(Clock.DayNumber - 1, 0, 2) * 0.5f;
+
+	// The surf is louder the nearer the keeper stands to the shore.
+	float Shore = 0.5f;
+	if (const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0))
+	{
+		Shore = FMath::GetMappedRangeValueClamped(FVector2D(800.f, 3200.f), FVector2D(0.35f, 0.85f),
+			Camera->GetCameraLocation().Size2D());
+	}
+	KeeperAudio::Drive(WindSound, 0.25f + Night * (0.35f + 0.4f * Worse), DeltaSeconds, 0.7f);
+	KeeperAudio::Drive(SeaSound, Shore, DeltaSeconds, 1.5f);
+	KeeperAudio::Drive(RainSound, Night * (0.45f + 0.45f * Worse), DeltaSeconds, 0.7f);
+	KeeperAudio::Drive(NightSound, Night * 0.55f, DeltaSeconds, 0.5f);
+
+	if (ThunderIn >= 0.f && (ThunderIn -= DeltaSeconds) < 0.f)
+	{
+		const FString Name = FString::Printf(TEXT("thunder_%d"), ThunderKind);
+		KeeperAudio::Play(this, *Name, 0.9f, FMath::FRandRange(0.92f, 1.05f));
+	}
 }
 
 void AKeeperSky::UpdateWeather(const FKeeperClock& Clock, float DayAmount, float DeltaSeconds)
@@ -168,6 +217,9 @@ float AKeeperSky::UpdateLightning(const FKeeperClock& Clock, float DayAmount, fl
 			const float Often = FMath::Clamp(Clock.DayNumber - 1, 0, 2) * 6.f;
 			NextStrike = FMath::FRandRange(20.f - Often, 36.f - Often * 1.5f);
 			StrikeAge = 0.f;
+			// Far strikes are heard later and duller.
+			ThunderKind = FMath::RandRange(1, 3);
+			ThunderIn = 0.2f + 0.9f * (ThunderKind - 1) + FMath::FRandRange(0.f, 0.5f);
 		}
 	}
 
