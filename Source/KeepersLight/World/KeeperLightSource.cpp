@@ -1,0 +1,39 @@
+#include "World/KeeperLightSource.h"
+
+#include "Engine/World.h"
+#include "Rules/KeeperCreatureRules.h"
+
+void UKeeperLightSource::OnRegister()
+{
+	Super::OnRegister();
+	if (UKeeperLightSubsystem* Lights = UWorld::GetSubsystem<UKeeperLightSubsystem>(GetWorld()))
+	{
+		Lights->Add(this);
+	}
+}
+
+void UKeeperLightSource::OnUnregister()
+{
+	if (UKeeperLightSubsystem* Lights = UWorld::GetSubsystem<UKeeperLightSubsystem>(GetWorld()))
+	{
+		Lights->Remove(this);
+	}
+	Super::OnUnregister();
+}
+
+bool UKeeperLightSource::Covers(const FVector& Point) const
+{
+	return bLit && KeeperCreatureRules::IsInLight(Point, GetComponentLocation(), GetForwardVector(), Radius, HalfAngle);
+}
+
+bool UKeeperLightSubsystem::IsLit(const FVector& Point) const
+{
+	for (const UKeeperLightSource* Source : Sources)
+	{
+		if (Source && Source->Covers(Point))
+		{
+			return true;
+		}
+	}
+	return false;
+}
