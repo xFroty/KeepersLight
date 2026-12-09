@@ -23,6 +23,14 @@ Not in the first version: base building, hunger, deep crafting, save games, mult
 - Blender for original models
 - Large binary files are stored with Git LFS, so run `git lfs install` before cloning
 
+## Building
+
+1. Install Unreal Engine 5.8, Visual Studio 2022 with the C++ game development tools, and Git LFS.
+2. Run `git lfs install`, then clone the repository.
+3. Open `KeepersLight.uproject` and let Unreal build the module.
+
+The project enables Epic's experimental Unreal MCP plugin for the editor only, so an AI agent can drive it. It is not part of the game build. Its server stays off unless you turn on *Auto Start Server* in Editor Preferences or pass `-ModelContextProtocolStartServer`.
+
 ## Assets and licenses
 
 The code and original assets in this repository are released under the [MIT License](LICENSE).
