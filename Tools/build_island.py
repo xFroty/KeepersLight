@@ -1,148 +1,308 @@
-"""Builds the placeholder island map. Safe to run again: it replaces what it made.
+"""Builds the island map from the imported art. Safe to run again: it rebuilds it.
 
-Run with the editor closed:
+Run import_art.py first, then with the editor closed:
   UnrealEditor.exe KeepersLight.uproject -ExecutePythonScript=Tools/build_island.py
 (pass an absolute path to the script).
 """
 import math
+import os
 import random
+import sys
 
 import unreal
 
-ROOT = "/Game/KeepersLight"
-MAP = ROOT + "/Maps/Island"
-MATERIALS = ROOT + "/Materials"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import island_shape as shape  # noqa: E402
 
-GROUND_TOP = 100.0
-ISLAND_RADIUS = 4000.0
-SEA_LEVEL = 40.0
+MAP = "/Game/KeepersLight/Maps/Island"
+ART = "/Game/KeepersLight/Art"
 
-assets = unreal.AssetToolsHelpers.get_asset_tools()
 library = unreal.EditorAssetLibrary
-editing = unreal.MaterialEditingLibrary
+registry = unreal.AssetRegistryHelpers.get_asset_registry()
+
+LIGHTHOUSE = (900, 0)
+GENERATOR = (250, -520)
+SHED = (250, -830)
+LAMPS = [(-900, 900), (-1500, -800), (400, 1800)]
+START = (-700, 0)
+PICKUPS = {
+    "WOOD": [(-1100, 300), (-300, 1300), (-2200, 600), (-1800, -1400), (600, -1700),
+             (1900, 900), (-600, -2300), (1400, 2300), (-2700, -300), (100, 2900)],
+    "FUEL": [(120, -700), (2300, -600), (-2000, 1900), (900, -2600), (-3000, 900)],
+    "SCRAP": [(-200, -650), (-1300, -300), (1700, -1300), (-900, 2300), (2500, 1400), (-2300, -1900)],
+}
+# Spots the smoke test stands on.
+TEST_SPOTS = [(-2600, -1200), (-2100, -1200), (-150, -250)]
+PIER_ANGLE = math.pi
 
 
-def make_surface_material():
-    path = MATERIALS + "/M_Surface"
-    if library.does_asset_exist(path):
-        return library.load_asset(path)
-    material = assets.create_asset("M_Surface", MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
-    color = editing.create_material_expression(material, unreal.MaterialExpressionVectorParameter, -400, 0)
-    color.set_editor_property("parameter_name", "Color")
-    editing.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    rough = editing.create_material_expression(material, unreal.MaterialExpressionScalarParameter, -400, 250)
-    rough.set_editor_property("parameter_name", "Roughness")
-    rough.set_editor_property("default_value", 0.8)
-    editing.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    editing.recompile_material(material)
-    library.save_loaded_asset(material)
-    return material
+def waterline(angle):
+    return shape.coast_radius(angle) - 320
 
 
-def make_instance(name, parent, color, roughness):
-    path = MATERIALS + "/" + name
-    if library.does_asset_exist(path):
-        instance = library.load_asset(path)
-    else:
-        instance = assets.create_asset(name, MATERIALS, unreal.MaterialInstanceConstant,
-                                       unreal.MaterialInstanceConstantFactoryNew())
-    editing.set_material_instance_parent(instance, parent)
-    editing.set_material_instance_vector_parameter_value(instance, "Color", unreal.LinearColor(*color))
-    editing.set_material_instance_scalar_parameter_value(instance, "Roughness", roughness)
-    library.save_loaded_asset(instance)
-    return instance
+def polar(angle, radius):
+    return math.cos(angle) * radius, math.sin(angle) * radius
+
+
+def key_points():
+    return [LIGHTHOUSE, GENERATOR, START] + LAMPS + TEST_SPOTS + [p for group in PICKUPS.values() for p in group]
+
+
+def clear_of(x, y, points, distance):
+    return all(math.hypot(x - px, y - py) >= distance for px, py in points)
+
+
+def scan(asset, part=None):
+    path = "%s/Scans/%s/%s/StaticMeshes/%s" % (ART, asset, asset, part or asset)
+    mesh = library.load_asset(path)
+    if mesh is None:
+        raise RuntimeError("Missing " + path)
+    return mesh
+
+
+def parts_of(asset):
+    folder = "%s/Scans/%s" % (ART, asset)
+    registry.scan_paths_synchronous([folder], True)
+    names = [str(d.package_name) for d in registry.get_assets_by_path(folder, recursive=True)
+             if str(d.asset_class_path.asset_name) == "StaticMesh"]
+    return [library.load_asset(name) for name in sorted(names)]
+
+
+class Level:
+    def __init__(self):
+        levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+        self.actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+        if library.does_asset_exist(MAP):
+            levels.load_level(MAP)
+            for actor in self.actors.get_all_level_actors():
+                self.actors.destroy_actor(actor)
+        elif not levels.new_level(MAP):
+            raise RuntimeError("Could not create " + MAP)
+        self.levels = levels
+
+    def spawn(self, class_name, label, x, y, z, yaw=0.0, folder="Game"):
+        actor_class = unreal.load_class(None, "/Script/KeepersLight." + class_name)
+        actor = self.actors.spawn_actor_from_class(actor_class, unreal.Vector(x, y, z),
+                                                   unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw))
+        actor.set_actor_label(label)
+        actor.set_folder_path(folder)
+        return actor
+
+    def mesh(self, mesh, location, yaw=0.0, scale=1.0, folder="Dressing", collide=True, shadow=True,
+             pitch=0.0, roll=0.0):
+        actor = self.actors.spawn_actor_from_class(
+            unreal.StaticMeshActor, unreal.Vector(*location), unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw))
+        actor.set_folder_path(folder)
+        actor.set_actor_label(mesh.get_name())
+        component = actor.static_mesh_component
+        component.set_static_mesh(mesh)
+        actor.set_actor_scale3d(unreal.Vector(scale, scale, scale))
+        if not collide:
+            component.set_collision_profile_name("NoCollision")
+        component.set_cast_shadow(shadow)
+        return actor
+
+    def rest(self, mesh, x, y, yaw=0.0, scale=1.0, sink=0.15, z=None, **options):
+        """Puts the middle of a mesh at (x, y), settled into the ground by a share of its height."""
+        box = mesh.get_bounding_box()
+        cx, cy = (box.min.x + box.max.x) / 2 * scale, (box.min.y + box.max.y) / 2 * scale
+        turn = math.radians(yaw)
+        ox = cx * math.cos(turn) - cy * math.sin(turn)
+        oy = cx * math.sin(turn) + cy * math.cos(turn)
+        ground = shape.height(x, y) if z is None else z
+        bottom = box.min.z * scale + (box.max.z - box.min.z) * scale * sink
+        return self.mesh(mesh, (x - ox, y - oy, ground - bottom), yaw, scale, **options)
+
+
+def gameplay(level):
+    level.spawn("KeeperSky", "Sky", 0, 0, 0)
+    level.spawn("KeeperLighthouse", "Lighthouse", *LIGHTHOUSE, shape.height(*LIGHTHOUSE))
+    level.spawn("KeeperGenerator", "Generator", *GENERATOR, shape.height(*GENERATOR) - 2)
+    for index, (x, y) in enumerate(LAMPS):
+        level.spawn("KeeperLamp", "FireBarrel%d" % (index + 1), x, y, shape.height(x, y) - 3)
+    for kind, positions in PICKUPS.items():
+        for index, (x, y) in enumerate(positions):
+            pickup = level.spawn("KeeperPickup", "%s%d" % (kind.title(), index + 1), x, y,
+                                 shape.height(x, y), yaw=(index * 67) % 360, folder="Pickups")
+            pickup.set_editor_property("resource", getattr(unreal.KeeperResource, kind))
+            # Run construction again so it shows the right pieces.
+            pickup.set_actor_location(pickup.get_actor_location(), False, False)
+
+    start = level.actors.spawn_actor_from_class(
+        unreal.PlayerStart, unreal.Vector(START[0], START[1], shape.height(*START) + 100))
+    start.set_actor_label("PlayerStart")
+
+
+def land_and_sea(level):
+    island = library.load_asset(ART + "/Meshes/SM_Island")
+    level.mesh(island, (0, 0, 0), folder="Land")
+    sea = library.load_asset(ART + "/Meshes/SM_Sea")
+    level.mesh(sea, (0, 0, shape.SEA_LEVEL), folder="Land", collide=False, shadow=False)
+
+
+def dressing(level):
+    ground = shape.height
+
+    shed = library.load_asset(ART + "/Meshes/SM_Shed")
+    level.mesh(shed, (SHED[0], SHED[1], ground(*SHED) - 4))
+
+    level.rest(scan("Barrel_01"), 470, -770, yaw=20, sink=0.02)
+    level.rest(scan("barrel_03"), 540, -720, yaw=140, sink=0.02)
+    level.rest(scan("barrel_03"), 20, -795, yaw=60, sink=0.02)
+    for part in parts_of("wooden_crate_01"):
+        level.mesh(part, (400, -775, ground(400, -775)), yaw=12)
+    for part in parts_of("wooden_crate_02"):
+        level.mesh(part, (590, -610, ground(590, -610) - 2), yaw=104)
+    level.mesh(scan("old_tyre"), (-5, -775, ground(0, -775) + 27), yaw=80, roll=8)
+
+    # On the tower: a lifebuoy beside the door and a lantern on the step.
+    angle = math.radians(146)
+    buoy = polar(angle, 268)
+    level.mesh(scan("lifebuoy"), (LIGHTHOUSE[0] + buoy[0], LIGHTHOUSE[1] + buoy[1], ground(*LIGHTHOUSE) + 200),
+               yaw=math.degrees(angle) - 90, collide=False)
+    for part in parts_of("Lantern_01"):
+        level.mesh(part, (LIGHTHOUSE[0] - 365, 82, ground(*LIGHTHOUSE) + 69), yaw=30, collide=False)
+
+    # The landing stage the supply boat no longer visits.
+    for part in ("section_01", "section_02", "section_03", "section_04"):
+        level.mesh(scan("modular_wooden_pier", "modular_wooden_pier_" + part), (-3300, 0, -150),
+                   yaw=-90, folder="Pier")
+    level.rest(scan("ocean_buoy"), -5600, 1300, z=shape.SEA_LEVEL, sink=0.3, roll=6, folder="Sea")
+
+    level.rest(scan("dead_tree_trunk"), -1750, 1450, yaw=35, sink=0.2)
+    level.rest(scan("dead_tree_trunk_02"), 1500, -2150, yaw=-60, sink=0.25)
+    level.rest(scan("tree_stump_01"), -380, -1500, yaw=10, sink=0.25)
+    level.rest(scan("tree_stump_01"), 1850, 1950, yaw=200, scale=0.8, sink=0.25)
+    level.rest(scan("dead_tree_trunk"), 2600, 300, yaw=100, scale=0.8, sink=0.2)
+
+
+def shore(level, rng):
+    big = [scan("coast_rocks_05"), scan("coast_land_rocks_02")]
+    small = [scan("boulder_01")] + parts_of("rock_moss_set_01")
+
+    clusters = 30
+    for index in range(clusters):
+        angle = index / clusters * math.tau + rng.uniform(-0.07, 0.07)
+        off_pier = abs(math.atan2(math.sin(angle - PIER_ANGLE), math.cos(angle - PIER_ANGLE)))
+        if off_pier < 0.2:
+            continue
+        radius = waterline(angle) + rng.uniform(-40, 220)
+        x, y = polar(angle, radius)
+        mesh = rng.choice(big)
+        scale = rng.uniform(0.9, 1.5) if mesh == big[0] else rng.uniform(0.55, 0.85)
+        level.rest(mesh, x, y, yaw=rng.uniform(0, 360), scale=scale, sink=rng.uniform(0.2, 0.4),
+                   z=max(shape.height(x, y), shape.SEA_LEVEL - 40), folder="Shore")
+        for _ in range(rng.randint(2, 5)):
+            a = angle + rng.uniform(-0.09, 0.09)
+            sx, sy = polar(a, waterline(a) + rng.uniform(-170, 330))
+            if not clear_of(sx, sy, key_points(), 260):
+                continue
+            level.rest(rng.choice(small), sx, sy, yaw=rng.uniform(0, 360), scale=rng.uniform(0.35, 1.1),
+                       sink=rng.uniform(0.2, 0.45), folder="Shore")
+
+    # Flat rock shelves running out into the water.
+    for angle, scale, out in ((0.55, 0.22, 330), (1.9, 0.17, 280), (4.1, 0.2, 360), (5.4, 0.16, 250)):
+        x, y = polar(angle, waterline(angle) + out)
+        level.rest(scan("coast_rocks_01"), x, y, yaw=math.degrees(angle) + 90, scale=scale, sink=0.5,
+                   z=shape.SEA_LEVEL, folder="Shore")
+
+    # Skerries: heaps of big rock standing out of the sea.
+    for angle, radius, size in ((0.1, 6600, 1.0), (0.75, 9800, 2.1), (1.35, 6200, 0.8), (2.35, 14500, 3.0),
+                                (2.75, 5300, 0.6), (3.75, 7200, 1.2), (4.35, 11500, 2.4), (5.9, 5700, 0.9)):
+        cx, cy = polar(angle, radius)
+        for index in range(7):
+            spread = 330 * size * (0.0 if index == 0 else 1.0)
+            x, y = cx + rng.uniform(-spread, spread), cy + rng.uniform(-spread, spread)
+            mesh = rng.choice(small)
+            box = mesh.get_bounding_box()
+            tall = max(1.0, box.max.z - box.min.z)
+            height = (520 if index == 0 else rng.uniform(110, 330)) * size
+            level.rest(mesh, x, y, yaw=rng.uniform(0, 360), scale=height / tall, sink=rng.uniform(0.25, 0.45),
+                       z=shape.SEA_LEVEL, folder="Sea")
+    # One long headland on the horizon.
+    x, y = polar(2.05, 24000)
+    level.rest(scan("coastal_cliff_01"), x, y, yaw=math.degrees(2.05) + 75, scale=1.1, sink=0.2,
+               z=shape.SEA_LEVEL, folder="Sea")
+
+
+def inland_rocks(level, rng):
+    rocks = [scan("boulder_01")] + parts_of("rock_moss_set_01")
+    taken = key_points() + [SHED, (-3300, 0)]
+    placed = 0
+    while placed < 26:
+        x, y = polar(rng.uniform(0, math.tau), rng.uniform(1000, 3150))
+        if not clear_of(x, y, taken, 400):
+            continue
+        level.rest(rng.choice(rocks), x, y, yaw=rng.uniform(0, 360), scale=rng.uniform(0.35, 1.05),
+                   sink=rng.uniform(0.25, 0.45), folder="Rocks")
+        taken.append((x, y))
+        placed += 1
+
+
+def scatter(level, label, meshes, spots, rng, scales, cull, shadow, sink=0.0):
+    """spots is a list of (x, y); each gets one of the meshes."""
+    placed = [[] for _ in meshes]
+    for x, y in spots:
+        choice = rng.randrange(len(meshes))
+        box = meshes[choice].get_bounding_box()
+        scale = rng.uniform(*scales)
+        yaw = rng.uniform(0, 360)
+        turn = math.radians(yaw)
+        cx, cy = (box.min.x + box.max.x) / 2 * scale, (box.min.y + box.max.y) / 2 * scale
+        location = unreal.Vector(x - (cx * math.cos(turn) - cy * math.sin(turn)),
+                                 y - (cx * math.sin(turn) + cy * math.cos(turn)),
+                                 shape.height(x, y) - sink * scale)
+        placed[choice].append(unreal.Transform(location=location, rotation=unreal.Rotator(0, 0, yaw),
+                                               scale=unreal.Vector(scale, scale, scale)))
+    for index, (mesh, transforms) in enumerate(zip(meshes, placed)):
+        if transforms:
+            actor = level.spawn("KeeperScatter", "%s%d" % (label, index), 0, 0, 0, folder="Scatter")
+            actor.fill(mesh, transforms, cull, shadow)
+
+
+def vegetation(level, rng):
+    short = parts_of("grass_medium_01")
+    tall = parts_of("grass_medium_02")
+
+    def spots(count, threshold, spread):
+        found = []
+        while len(found) < count:
+            # Tufts gather in patches, thick where the noise is high.
+            x, y = rng.uniform(-4000, 4000), rng.uniform(-4000, 4000)
+            if math.hypot(x, y) > shape.coast_radius(math.atan2(y, x)) - 820:
+                continue
+            if shape.noise(x / 420.0 + spread, y / 420.0 - spread) < threshold:
+                continue
+            if math.hypot(x - LIGHTHOUSE[0], y - LIGHTHOUSE[1]) < 420 or math.hypot(x - 150, y + 640) < 400:
+                continue
+            if not clear_of(x, y, LAMPS, 170) or not clear_of(x, y, [p for g in PICKUPS.values() for p in g], 85):
+                continue
+            found.append((x, y))
+        return found
+
+    scatter(level, "Grass", short, spots(9000, -0.15, 3.0), rng, (1.4, 2.6), 6500, True, sink=1.5)
+    scatter(level, "TallGrass", tall, spots(2600, 0.15, 11.0), rng, (1.1, 2.1), 8000, True, sink=1.5)
+
+    pebbles = [scan("rock_07"), scan("rock_09")]
+    shingle = []
+    while len(shingle) < 4200:
+        angle = rng.uniform(0, math.tau)
+        shingle.append(polar(angle, waterline(angle) + rng.triangular(-380, 90, -90)))
+    scatter(level, "Shingle", pebbles, shingle, rng, (0.4, 1.25), 4000, False, sink=2.0)
 
 
 def main():
-    surface = make_surface_material()
-    ground = make_instance("MI_Ground", surface, (0.045, 0.045, 0.032, 1.0), 0.9)
-    rock = make_instance("MI_Rock", surface, (0.028, 0.029, 0.032, 1.0), 0.6)
-    sea = make_instance("MI_Sea", surface, (0.004, 0.012, 0.018, 1.0), 0.12)
-    wall = make_instance("MI_Wall", surface, (0.16, 0.11, 0.08, 1.0), 0.85)
-
-    levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    if library.does_asset_exist(MAP):
-        library.delete_asset(MAP)
-    if not levels.new_level(MAP):
-        raise RuntimeError("Could not create " + MAP)
-
-    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    meshes = {name: library.load_asset("/Engine/BasicShapes/" + name)
-              for name in ("Cube", "Cylinder", "Sphere", "Plane")}
-
-    def prop(label, shape, location, size, material, yaw=0.0, collide=True):
-        actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(*location),
-                                              unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw))
-        actor.set_actor_label(label)
-        component = actor.static_mesh_component
-        component.set_static_mesh(meshes[shape])
-        component.set_material(0, material)
-        actor.set_actor_scale3d(unreal.Vector(size[0] / 100.0, size[1] / 100.0, size[2] / 100.0))
-        if not collide:
-            component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
-        return actor
-
-    def spawn(class_name, label, x, y, z=GROUND_TOP, yaw=0.0):
-        actor_class = unreal.load_class(None, "/Script/KeepersLight." + class_name)
-        actor = actors.spawn_actor_from_class(actor_class, unreal.Vector(x, y, z),
-                                              unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw))
-        actor.set_actor_label(label)
-        return actor
-
-    prop("Island", "Cylinder", (0, 0, GROUND_TOP - 150), (ISLAND_RADIUS * 2, ISLAND_RADIUS * 2, 300), ground)
-    prop("Sea", "Plane", (0, 0, SEA_LEVEL), (200000, 200000, 100), sea, collide=False)
-
-    spawn("KeeperSky", "Sky", 0, 0, 0)
-    spawn("KeeperLighthouse", "Lighthouse", 900, 0)
-    spawn("KeeperGenerator", "Generator", 250, -520)
-
-    for index, (x, y) in enumerate([(-900, 900), (-1500, -800), (400, 1800)]):
-        spawn("KeeperLamp", "FireBasket%d" % (index + 1), x, y)
-
-    # Shed ruin beside the generator.
-    prop("ShedWallBack", "Cube", (250, -820, GROUND_TOP + 130), (520, 30, 260), wall)
-    prop("ShedWallSide", "Cube", (-20, -690, GROUND_TOP + 100), (30, 290, 200), wall)
-
-    pickups = {
-        "WOOD": [(-1100, 300), (-300, 1300), (-2200, 600), (-1800, -1400), (600, -1700),
-                 (1900, 900), (-600, -2300), (1400, 2300), (-2700, -300), (100, 2900)],
-        "FUEL": [(120, -700), (2300, -600), (-2000, 1900), (900, -2600), (-3000, 900)],
-        "SCRAP": [(-200, -650), (-1300, -300), (1700, -1300), (-900, 2300), (2500, 1400), (-2300, -1900)],
-    }
-    for kind, positions in pickups.items():
-        for index, (x, y) in enumerate(positions):
-            pickup = spawn("KeeperPickup", "%s%d" % (kind.title(), index + 1), x, y, yaw=(index * 67) % 360)
-            pickup.set_editor_property("resource", getattr(unreal.KeeperResource, kind))
-
     rng = random.Random(7)
-    keep_clear = [(900, 0), (250, -520), (-900, 900), (-1500, -800), (400, 1800), (-700, 0)]
-    keep_clear += [p for positions in pickups.values() for p in positions]
-
-    # A broken ring of rocks along the shore, then a few boulders inland.
-    for index in range(70):
-        angle = index / 70.0 * math.tau + rng.uniform(-0.04, 0.04)
-        radius = rng.uniform(ISLAND_RADIUS - 150, ISLAND_RADIUS + 150)
-        size = (rng.uniform(220, 560), rng.uniform(220, 560), rng.uniform(120, 380))
-        prop("ShoreRock%d" % index, "Sphere",
-             (math.cos(angle) * radius, math.sin(angle) * radius, GROUND_TOP - 20),
-             size, rock, yaw=rng.uniform(0, 360))
-
-    placed = 0
-    while placed < 22:
-        angle, radius = rng.uniform(0, math.tau), rng.uniform(900, 3200)
-        x, y = math.cos(angle) * radius, math.sin(angle) * radius
-        if any(math.hypot(x - cx, y - cy) < 420 for cx, cy in keep_clear):
-            continue
-        size = (rng.uniform(120, 320), rng.uniform(120, 320), rng.uniform(90, 260))
-        prop("Boulder%d" % placed, "Sphere", (x, y, GROUND_TOP), size, rock, yaw=rng.uniform(0, 360))
-        placed += 1
-
-    start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(-700, 0, GROUND_TOP + 100))
-    start.set_actor_label("PlayerStart")
-
-    if not levels.save_current_level():
+    level = Level()
+    land_and_sea(level)
+    gameplay(level)
+    dressing(level)
+    shore(level, rng)
+    inland_rocks(level, rng)
+    vegetation(level, rng)
+    if not level.levels.save_current_level():
         raise RuntimeError("Could not save " + MAP)
-    unreal.log("KEEPER_ISLAND_BUILT actors=%d" % len(actors.get_all_level_actors()))
+    unreal.log("KEEPER_ISLAND_BUILT actors=%d" % len(level.actors.get_all_level_actors()))
 
 
 main()
