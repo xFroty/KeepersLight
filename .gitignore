@@ -1,0 +1,32 @@
+# Unreal Engine generated
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.sln
+*.suo
+*.VC.db
+*.opensdf
+*.sdf
+
+# Local tool config
+.mcp.json
+
+# Third-party assets that may not be redistributed
+Content/Characters/
+Content/Fab/
+Content/Megascans/
+Content/MSPresets/
+Content/StarterContent/
+Content/ThirdParty/
+
+# Blender backups
+*.blend[0-9]
