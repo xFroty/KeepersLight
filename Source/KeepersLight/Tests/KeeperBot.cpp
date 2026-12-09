@@ -36,7 +36,7 @@ namespace
 		return It ? *It : nullptr;
 	}
 
-	/** The two buildings in the way, which a person simply walks round. */
+	/** The buildings and the floodlight mast in the way, which a person simply walks round. */
 	FVector Detour(const FVector& Here, const FVector& Goal)
 	{
 		struct FBuilding
@@ -44,7 +44,13 @@ namespace
 			FVector Centre;
 			float Radius;
 		};
-		static const FBuilding Buildings[] = { { { 250.f, -830.f, 0.f }, 380.f }, { { 900.f, 0.f, 0.f }, 420.f } };
+		static const FBuilding Buildings[] = { { { 250.f, -830.f, 0.f }, 380.f }, { { 900.f, 0.f, 0.f }, 420.f },
+			{ { 250.f, -430.f, 0.f }, 80.f } };
+		// The shed only opens to the front: from in there, anything behind it is reached round its right end.
+		if (Goal.Y < -860.f && Here.X > -60.f && Here.X < 560.f && Here.Y > -870.f && Here.Y < -450.f)
+		{
+			return FVector(760.f, -560.f, 0.f);
+		}
 		for (const FBuilding& Building : Buildings)
 		{
 			const FVector Nearest = FMath::ClosestPointOnSegment(Building.Centre, FVector(Here.X, Here.Y, 0.f), FVector(Goal.X, Goal.Y, 0.f));
@@ -65,11 +71,21 @@ namespace
 		return Actor.GetActorLocation() + FVector(0.f, 0.f, Height);
 	}
 
-	/** Where to stand to use it. The breaker is on a wall, so it is approached from the front. */
-	FVector StandPoint(const AActor& Actor)
+	/**
+	 * Where to stand to use it. The breaker is on a wall, so it is approached from the front;
+	 * the generator has its mast in front of it, so it is approached from whichever side is nearer.
+	 */
+	FVector StandPoint(const AActor& Actor, const FVector& From)
 	{
-		return Actor.IsA<AKeeperFuseBox>() ? Actor.GetActorLocation() + Actor.GetActorForwardVector() * 150.f
-			: Actor.GetActorLocation();
+		if (Actor.IsA<AKeeperFuseBox>())
+		{
+			return Actor.GetActorLocation() + Actor.GetActorForwardVector() * 150.f;
+		}
+		if (Actor.IsA<AKeeperGenerator>())
+		{
+			return Actor.GetActorLocation() + FVector(From.X < Actor.GetActorLocation().X ? -140.f : 140.f, 0.f, 0.f);
+		}
+		return Actor.GetActorLocation();
 	}
 }
 
@@ -343,9 +359,9 @@ void UKeeperBot::Tick(float DeltaSeconds)
 		return;
 	}
 
-	const FVector Stand = StandPoint(*Goal);
+	const FVector Stand = StandPoint(*Goal, Player->GetActorLocation());
 	const float Distance = FVector::Dist2D(Stand, Player->GetActorLocation());
-	const bool bArrived = Distance <= (Goal->IsA<AKeeperFuseBox>() ? 70.f : ArmsReach);
+	const bool bArrived = Distance <= (Goal->IsA<AKeeperFuseBox>() || Goal->IsA<AKeeperGenerator>() ? 70.f : ArmsReach);
 	if (!bAimElsewhere || (bArrived && Threat >= TooClose))
 	{
 		const FVector Eyes = Player->GetActorLocation() + FVector(0.f, 0.f, KeeperMetrics::EyeHeight);
