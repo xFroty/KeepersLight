@@ -6,6 +6,7 @@
 #include "Game/KeeperGameState.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "KeeperMetrics.h"
 #include "KeepersLight.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
@@ -22,7 +23,6 @@ namespace
 {
 	/** Long enough for lighting and temporal effects to settle after a jump. */
 	constexpr float Settle = 2.5f;
-	constexpr float EyeHeight = 68.f;
 }
 
 bool UKeeperTour::ShouldCreateSubsystem(UObject* Outer) const
@@ -91,7 +91,7 @@ void UKeeperTour::Tick(float DeltaSeconds)
 void UKeeperTour::MoveTo(const FStop& Stop)
 {
 	AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
-	Player->SetActorLocation(Stop.Eye - FVector(0.f, 0.f, EyeHeight));
+	Player->SetActorLocation(Stop.Eye - FVector(0.f, 0.f, KeeperMetrics::EyeHeight));
 	Player->GetController()->SetControlRotation((Stop.Target - Stop.Eye).Rotation());
 }
 

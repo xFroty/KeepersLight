@@ -1,5 +1,6 @@
 #include "Creature/KeeperCreature.h"
 
+#include "KeeperMetrics.h"
 #include "Animation/AnimSequence.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -35,7 +36,6 @@ namespace
 	/** How far ahead it looks for the edge of a light. */
 	constexpr float LightProbe = 130.f;
 	constexpr float ObstacleProbe = 150.f;
-	constexpr float SeaDepth = -60.f;
 	constexpr float ShoreRadius = 3600.f;
 }
 
@@ -124,7 +124,7 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 	{
 		GetCharacterMovement()->MaxWalkSpeed = FleeSpeed;
 		AddMovementInput(GetActorLocation().GetSafeNormal2D(), 1.f);
-		if (GetActorLocation().Z < SeaDepth)
+		if (GetActorLocation().Z < KeeperMetrics::SeaDepth)
 		{
 			Destroy();
 		}
@@ -141,7 +141,7 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 	const UKeeperLightSubsystem* Lights = GetWorld()->GetSubsystem<UKeeperLightSubsystem>();
 	const FVector Here = GetActorLocation();
 	// Fleeing can carry it off the shore; it wades back in rather than falling forever.
-	if (Here.Z < SeaDepth)
+	if (Here.Z < KeeperMetrics::SeaDepth)
 	{
 		SetActorLocation(Here.GetSafeNormal2D() * ShoreRadius + FVector(0.f, 0.f, 220.f));
 		GetCharacterMovement()->StopMovementImmediately();

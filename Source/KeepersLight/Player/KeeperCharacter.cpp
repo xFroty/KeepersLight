@@ -1,5 +1,6 @@
 #include "Player/KeeperCharacter.h"
 
+#include "KeeperMetrics.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -41,8 +42,6 @@ namespace
 	constexpr float SecondWind = 30.f;
 	constexpr float DayHealing = 6.f;
 	constexpr float LitHealing = 3.f;
-	constexpr float SeaDepth = -60.f;
-	constexpr float EyeHeight = 68.f;
 	constexpr float StrideLength = 150.f;
 	/** Where the torch hand rests in view, and how it is cocked so the sleeve shows. */
 	const FVector CarryRest(52.f, 13.f, -21.f);
@@ -61,7 +60,7 @@ AKeeperCharacter::AKeeperCharacter()
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(GetCapsuleComponent());
-	Camera->SetRelativeLocation(FVector(0.f, 0.f, EyeHeight));
+	Camera->SetRelativeLocation(FVector(0.f, 0.f, KeeperMetrics::EyeHeight));
 	Camera->bUsePawnControlRotation = true;
 	// The hand is drawn with its own lens and never pokes into walls.
 	Camera->bEnableFirstPersonFieldOfView = true;
@@ -236,7 +235,7 @@ void AKeeperCharacter::Collapse(float DeltaSeconds)
 	// The knees give and the world tips over.
 	Fallen = FMath::Min(1.f, Fallen + DeltaSeconds / 1.3f);
 	const float Drop = Fallen * Fallen;
-	Camera->SetRelativeLocation(FVector(0.f, 0.f, FMath::Lerp(EyeHeight, -62.f, Drop)));
+	Camera->SetRelativeLocation(FVector(0.f, 0.f, FMath::Lerp(KeeperMetrics::EyeHeight, -62.f, Drop)));
 	Camera->SetRelativeRotation(FMath::RInterpTo(Camera->GetRelativeRotation(),
 		FRotator(8.f, 0.f, 42.f), DeltaSeconds, 2.5f));
 }
@@ -405,7 +404,7 @@ void AKeeperCharacter::UpdateBody(float DeltaSeconds)
 	const float Time = GetWorld()->GetTimeSeconds();
 	Camera->SetRelativeLocation(FVector(0.f,
 		Swing * 1.6f * BobAmount + FMath::PerlinNoise1D(Time * 23.f) * 5.f * Shudder,
-		EyeHeight + (Dip + 0.5f) * 3.5f * BobAmount + FMath::PerlinNoise1D(Time * 29.f + 7.f) * 5.f * Shudder));
+		KeeperMetrics::EyeHeight + (Dip + 0.5f) * 3.5f * BobAmount + FMath::PerlinNoise1D(Time * 29.f + 7.f) * 5.f * Shudder));
 
 	// The hand lags a little behind the head and swings with each step.
 	const FRotator View = GetControlRotation();
@@ -543,7 +542,7 @@ void AKeeperCharacter::Pause()
 void AKeeperCharacter::ReturnFromSea()
 {
 	// The sea has no floor; anyone who gets past the shore is put back.
-	if (GetActorLocation().Z < SeaDepth)
+	if (GetActorLocation().Z < KeeperMetrics::SeaDepth)
 	{
 		TeleportTo(StartLocation, GetActorRotation());
 		GetCharacterMovement()->StopMovementImmediately();

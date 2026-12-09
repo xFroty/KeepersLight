@@ -6,6 +6,7 @@
 #include "Game/KeeperGameState.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "KeeperMetrics.h"
 #include "KeepersLight.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
@@ -27,7 +28,6 @@ namespace
 	/** How far it has to be before it is worth turning back to the job. */
 	constexpr float DrivenOff = 850.f;
 	constexpr float ArmsReach = 170.f;
-	constexpr float EyeHeight = 68.f;
 
 	template <typename T>
 	T* First(const UWorld* World)
@@ -230,7 +230,7 @@ float UKeeperBot::Defend(AKeeperCharacter& Player, const AKeeperGameState& State
 		bDrivingOff = false;
 	}
 	Distance = bDrivingOff ? 0.f : Distance;
-	const FVector Eyes = Player.GetActorLocation() + FVector(0.f, 0.f, EyeHeight);
+	const FVector Eyes = Player.GetActorLocation() + FVector(0.f, 0.f, KeeperMetrics::EyeHeight);
 	Player.GetController()->SetControlRotation((Nearest->GetActorLocation() - Eyes).Rotation());
 	Player.SetFlashlight(true);
 	return Distance;
@@ -348,7 +348,7 @@ void UKeeperBot::Tick(float DeltaSeconds)
 	const bool bArrived = Distance <= (Goal->IsA<AKeeperFuseBox>() ? 70.f : ArmsReach);
 	if (!bAimElsewhere || (bArrived && Threat >= TooClose))
 	{
-		const FVector Eyes = Player->GetActorLocation() + FVector(0.f, 0.f, EyeHeight);
+		const FVector Eyes = Player->GetActorLocation() + FVector(0.f, 0.f, KeeperMetrics::EyeHeight);
 		Player->GetController()->SetControlRotation((AimPoint(*Goal) - Eyes).Rotation());
 	}
 
