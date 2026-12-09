@@ -295,11 +295,21 @@ def vegetation(level, rng):
     scatter(level, "TallGrass", tall, spots(2600, 0.15, 11.0), rng, (1.1, 2.1), 8000, True, sink=1.5)
 
     pebbles = [scan("rock_07"), scan("rock_09")]
-    shingle = []
-    while len(shingle) < 4200:
-        angle = rng.uniform(0, math.tau)
-        shingle.append(polar(angle, waterline(angle) + rng.triangular(-380, 90, -90)))
-    scatter(level, "Shingle", pebbles, shingle, rng, (0.4, 1.25), 4000, False, sink=2.0)
+
+    def beach(count, near, far, usual):
+        found = []
+        while len(found) < count:
+            angle = rng.uniform(0, math.tau)
+            x, y = polar(angle, waterline(angle) + rng.triangular(near, far, usual))
+            # Drifts and bare patches, so no line follows the water.
+            if shape.noise(x / 170.0, y / 170.0) < rng.uniform(-0.45, 0.35):
+                continue
+            found.append((x, y))
+        return found
+
+    # Mostly gravel pressed into the ground, with the odd larger stone further up.
+    scatter(level, "Shingle", pebbles, beach(7500, -620, 130, -130), rng, (0.14, 0.46), 3500, False, sink=5.0)
+    scatter(level, "Cobble", pebbles, beach(420, -700, 60, -260), rng, (0.6, 1.3), 6000, True, sink=6.0)
 
 
 def main():

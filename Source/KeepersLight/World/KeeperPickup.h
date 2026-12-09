@@ -7,6 +7,7 @@
 #include "KeeperPickup.generated.h"
 
 class UBoxComponent;
+class UPointLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -20,6 +21,7 @@ public:
 	AKeeperPickup();
 
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 
 	virtual FString GetPrompt(const AKeeperCharacter& Player) const override;
@@ -42,6 +44,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
+
+	/** A slow glimmer, so a pile of dark twigs can be picked out of dark grass. */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UPointLightComponent> Glimmer;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMesh>> WoodMeshes;

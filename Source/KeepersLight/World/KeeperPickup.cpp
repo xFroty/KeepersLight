@@ -1,6 +1,7 @@
 #include "World/KeeperPickup.h"
 
 #include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Game/KeeperGameState.h"
@@ -10,6 +11,7 @@
 namespace
 {
 	constexpr int32 MaxPieces = 6;
+	constexpr float GlimmerCandelas = 0.5f;
 
 	const TCHAR* ResourceName(EKeeperResource Resource)
 	{
@@ -24,7 +26,17 @@ namespace
 
 AKeeperPickup::AKeeperPickup()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+
+	Glimmer = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glimmer"));
+	Glimmer->SetupAttachment(RootComponent);
+	Glimmer->SetRelativeLocation(FVector(0.f, 0.f, 55.f));
+	Glimmer->IntensityUnits = ELightUnits::Candelas;
+	Glimmer->Intensity = GlimmerCandelas;
+	Glimmer->AttenuationRadius = 120.f;
+	Glimmer->LightColor = FColor(255, 214, 150);
+	Glimmer->CastShadows = false;
 
 	// Can be looked at, never blocks the way.
 	Target = CreateDefaultSubobject<UBoxComponent>(TEXT("Target"));
@@ -61,7 +73,7 @@ void AKeeperPickup::OnConstruction(const FTransform& Transform)
 
 	const TArray<TObjectPtr<UStaticMesh>>& Meshes = Resource == EKeeperResource::Wood ? WoodMeshes
 		: Resource == EKeeperResource::Fuel ? FuelMeshes : ScrapMeshes;
-	const float Scale = Resource == EKeeperResource::Wood ? 0.8f : Resource == EKeeperResource::Fuel ? 1.2f : 1.35f;
+	const float Scale = Resource == EKeeperResource::Wood ? 1.f : Resource == EKeeperResource::Fuel ? 1.2f : 1.35f;
 
 	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
 	{
@@ -101,6 +113,15 @@ void AKeeperPickup::BeginPlay()
 			}
 		});
 	}
+}
+
+void AKeeperPickup::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// Each one a little out of step with its neighbours.
+	const float Wave = FMath::Sin(GetWorld()->GetTimeSeconds() * 2.2f + GetActorLocation().X * 0.01f);
+	Glimmer->SetIntensity(GlimmerCandelas * FMath::Square(0.5f + 0.5f * Wave));
 }
 
 FString AKeeperPickup::GetPrompt(const AKeeperCharacter& Player) const

@@ -121,7 +121,7 @@ void AKeeperSky::BeginPlay()
 void AKeeperSky::RefreshBrightness()
 {
 	Look->Settings.bOverride_AutoExposureBias = true;
-	Look->Settings.AutoExposureBias = FKeeperSettings::Get().Brightness;
+	Look->Settings.AutoExposureBias = FKeeperSettings::Get().Brightness + DayLift * Lifted;
 }
 
 void AKeeperSky::Tick(float DeltaSeconds)
@@ -255,4 +255,8 @@ void AKeeperSky::Apply(float DayAmount, float SunProgress, float Flash)
 
 	const float Saturation = FMath::Lerp(0.8f, 0.95f, DayAmount);
 	Look->Settings.ColorSaturation = FVector4(Saturation, Saturation, Saturation, 1.f);
+
+	// Dusk, dawn and the title screen keep the darker exposure.
+	Lifted = FMath::GetMappedRangeValueClamped(FVector2D(0.4f, 1.f), FVector2D(0.f, 1.f), DayAmount);
+	RefreshBrightness();
 }

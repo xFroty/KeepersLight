@@ -72,6 +72,13 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Sky")
 	float ExposureValue = 0.8f;
 
+	/** Extra stops in full daylight, so the day reads as day and the night feels darker for it. */
+	UPROPERTY(EditAnywhere, Category = "Look")
+	float DayLift = 0.9f;
+
+	/** How much of DayLift is in force. */
+	float Lifted = 0.f;
+
 	UPROPERTY(EditAnywhere, Category = "Sky")
 	float SunLux = 6.f;
 
