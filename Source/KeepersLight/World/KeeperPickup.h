@@ -6,6 +6,8 @@
 #include "World/KeeperInteractable.h"
 #include "KeeperPickup.generated.h"
 
+class UBoxComponent;
+class UStaticMesh;
 class UStaticMeshComponent;
 
 /** A bit of wood, fuel or scrap. Once taken it returns the next morning. */
@@ -34,6 +36,19 @@ public:
 private:
 	void SetAvailable(bool bAvailable);
 
+	/** What the keeper aims at: easier to hit than a few thin branches. */
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> Mesh;
+	TObjectPtr<UBoxComponent> Target;
+
+	UPROPERTY(VisibleAnywhere)
+	TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> WoodMeshes;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> FuelMeshes;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> ScrapMeshes;
 };

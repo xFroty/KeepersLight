@@ -4,8 +4,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Game/KeeperGameState.h"
 #include "Player/KeeperCharacter.h"
+#include "World/KeeperArt.h"
 #include "World/KeeperLightSource.h"
-#include "World/KeeperProp.h"
 
 namespace
 {
@@ -19,12 +19,14 @@ AKeeperLamp::AKeeperLamp()
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
-	KeeperProp::Add(this, TEXT("Post"), KeeperProp::EShape::Cylinder, FVector(0.f, 0.f, 45.f), FVector(16.f, 16.f, 90.f));
-	Basket = KeeperProp::Add(this, TEXT("Basket"), KeeperProp::EShape::Cylinder, FVector(0.f, 0.f, 105.f), FVector(55.f, 55.f, 30.f));
+	KeeperArt::Add(this, TEXT("Stove"), KeeperArt::Scan(TEXT("barrel_stove")));
+	Fire = KeeperArt::AddEffect(this, TEXT("Fire"), KeeperArt::Mesh(TEXT("SM_Flames")), FVector(0.f, 0.f, 76.f));
 
 	Flame = CreateDefaultSubobject<UPointLightComponent>(TEXT("Flame"));
 	Flame->SetupAttachment(RootComponent);
-	Flame->SetRelativeLocation(FVector(0.f, 0.f, 160.f));
+	Flame->SetRelativeLocation(FVector(0.f, 0.f, 175.f));
+	// A soft source keeps the barrel from stamping a hard disc under itself.
+	Flame->SourceRadius = 24.f;
 	Flame->IntensityUnits = ELightUnits::Candelas;
 	Flame->Intensity = FlameCandelas;
 	Flame->AttenuationRadius = 1200.f;
@@ -38,7 +40,6 @@ AKeeperLamp::AKeeperLamp()
 void AKeeperLamp::BeginPlay()
 {
 	Super::BeginPlay();
-	KeeperProp::Tint(Basket, FLinearColor(0.05f, 0.035f, 0.025f));
 	Refresh();
 }
 
@@ -56,6 +57,9 @@ void AKeeperLamp::Tick(float DeltaSeconds)
 	{
 		const float Time = GetWorld()->GetTimeSeconds() + GetUniqueID() % 97;
 		Flame->SetIntensity(FlameCandelas * (0.9f + 0.1f * FMath::PerlinNoise1D(Time * 6.f)));
+		// A dying fire shrinks, so it can be read from across the island.
+		const float Size = FMath::Lerp(0.55f, 1.15f, FMath::Min(1.f, BurnSeconds / 60.f));
+		Fire->SetRelativeScale3D(FVector(Size, Size, Size * (1.f + 0.08f * FMath::PerlinNoise1D(Time * 9.f))));
 	}
 	Refresh();
 }
@@ -64,6 +68,7 @@ void AKeeperLamp::Refresh()
 {
 	Zone->bLit = IsBurning();
 	Flame->SetVisibility(IsBurning());
+	Fire->SetVisibility(IsBurning());
 }
 
 FString AKeeperLamp::GetPrompt(const AKeeperCharacter& Player) const

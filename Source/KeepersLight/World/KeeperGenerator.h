@@ -6,6 +6,7 @@
 #include "KeeperGenerator.generated.h"
 
 class UKeeperLightSource;
+class UMaterialInstanceDynamic;
 class UPointLightComponent;
 class UStaticMeshComponent;
 
@@ -37,7 +38,13 @@ private:
 	void Refresh();
 
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> Body;
+	TObjectPtr<USceneComponent> Motor;
+
+	UPROPERTY(VisibleAnywhere)
+	TArray<TObjectPtr<UStaticMeshComponent>> LampFaces;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> LampMaterials;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UPointLightComponent> Floodlight;

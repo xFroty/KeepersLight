@@ -1,11 +1,15 @@
 #include "World/KeeperPickup.h"
 
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Game/KeeperGameState.h"
-#include "World/KeeperProp.h"
+#include "World/KeeperArt.h"
 
 namespace
 {
+	constexpr int32 MaxPieces = 6;
+
 	const TCHAR* ResourceName(EKeeperResource Resource)
 	{
 		switch (Resource)
@@ -20,37 +24,71 @@ namespace
 AKeeperPickup::AKeeperPickup()
 {
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-	Mesh = KeeperProp::Add(this, TEXT("Mesh"), KeeperProp::EShape::Cube, FVector(0.f, 0.f, 20.f), FVector(40.f));
 
 	// Can be looked at, never blocks the way.
-	Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
-	Mesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	Target = CreateDefaultSubobject<UBoxComponent>(TEXT("Target"));
+	Target->SetupAttachment(RootComponent);
+	Target->SetRelativeLocation(FVector(0.f, 0.f, 24.f));
+	Target->SetBoxExtent(FVector(38.f, 38.f, 26.f));
+	Target->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Target->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Target->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+
+	for (int32 Index = 0; Index < MaxPieces; ++Index)
+	{
+		UStaticMeshComponent* Piece = KeeperArt::Add(this, *FString::Printf(TEXT("Piece%d"), Index), nullptr);
+		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Piece->SetMobility(EComponentMobility::Movable);
+		Pieces.Add(Piece);
+	}
+
+	for (const TCHAR* Part : { TEXT("dry_branches_medium_01_a"), TEXT("dry_branches_medium_01_b"), TEXT("dry_branches_medium_01_c") })
+	{
+		WoodMeshes.Add(KeeperArt::Scan(TEXT("dry_branches_medium_01"), Part));
+	}
+	FuelMeshes.Add(KeeperArt::Scan(TEXT("metal_jerrycan")));
+	for (const TCHAR* Part : { TEXT("metal_toolbox"), TEXT("metal_toolbox_handle"), TEXT("metal_toolbox_handle_latch_l"),
+		TEXT("metal_toolbox_handle_latch_r"), TEXT("metal_toolbox_lid"), TEXT("metal_toolbox_tray") })
+	{
+		ScrapMeshes.Add(KeeperArt::Scan(TEXT("metal_toolbox"), Part));
+	}
 }
 
 void AKeeperPickup::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
-	// Shape tells the resources apart even in the dark.
-	switch (Resource)
+	const TArray<TObjectPtr<UStaticMesh>>& Meshes = Resource == EKeeperResource::Wood ? WoodMeshes
+		: Resource == EKeeperResource::Fuel ? FuelMeshes : ScrapMeshes;
+	const float Scale = Resource == EKeeperResource::Wood ? 0.8f : Resource == EKeeperResource::Fuel ? 1.2f : 1.35f;
+
+	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
 	{
-	case EKeeperResource::Wood: Mesh->SetRelativeScale3D(FVector(1.1f, 0.3f, 0.25f)); break;
-	case EKeeperResource::Fuel: Mesh->SetRelativeScale3D(FVector(0.3f, 0.45f, 0.6f)); break;
-	default: Mesh->SetRelativeScale3D(FVector(0.55f, 0.55f, 0.18f)); break;
+		UStaticMesh* Mesh = Meshes.IsValidIndex(Index) ? Meshes[Index].Get() : nullptr;
+		Pieces[Index]->SetStaticMesh(Mesh);
+		if (!Mesh)
+		{
+			continue;
+		}
+
+		FVector Offset = FVector::ZeroVector;
+		float Yaw = 0.f;
+		if (Resource == EKeeperResource::Wood)
+		{
+			// The branches are scanned side by side; cross them into one pile.
+			const FBox Box = Mesh->GetBoundingBox();
+			Yaw = (Index - 1) * 48.f;
+			Offset = -FRotator(0.f, Yaw, 0.f).RotateVector(FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z)) * Scale
+				+ FVector(0.f, 0.f, Index * 5.f);
+		}
+		// The parts of the other two are already in place around their shared origin.
+		Pieces[Index]->SetRelativeTransform(FTransform(FRotator(0.f, Yaw, 0.f), Offset, FVector(Scale)));
 	}
 }
 
 void AKeeperPickup::BeginPlay()
 {
 	Super::BeginPlay();
-
-	switch (Resource)
-	{
-	case EKeeperResource::Wood: KeeperProp::Tint(Mesh, FLinearColor(0.22f, 0.1f, 0.03f)); break;
-	case EKeeperResource::Fuel: KeeperProp::Tint(Mesh, FLinearColor(0.5f, 0.02f, 0.01f)); break;
-	default: KeeperProp::Tint(Mesh, FLinearColor(0.25f, 0.3f, 0.35f)); break;
-	}
 
 	if (AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>())
 	{

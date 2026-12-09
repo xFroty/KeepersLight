@@ -4,12 +4,14 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "World/KeeperArt.h"
 #include "World/KeeperGenerator.h"
-#include "World/KeeperProp.h"
 
 namespace
 {
-	constexpr float TowerHeight = 1800.f;
+	/** Middle of the lens in the tower model. */
+	constexpr float LanternHeight = 1820.f;
 	constexpr float BeamDegreesPerSecond = 28.f;
 }
 
@@ -18,27 +20,31 @@ AKeeperLighthouse::AKeeperLighthouse()
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
-	Tower = KeeperProp::Add(this, TEXT("Tower"), KeeperProp::EShape::Cylinder,
-		FVector(0.f, 0.f, TowerHeight * 0.5f), FVector(520.f, 520.f, TowerHeight));
-	KeeperProp::Add(this, TEXT("Gallery"), KeeperProp::EShape::Cylinder,
-		FVector(0.f, 0.f, TowerHeight + 20.f), FVector(680.f, 680.f, 40.f));
-	Roof = KeeperProp::Add(this, TEXT("Roof"), KeeperProp::EShape::Cone,
-		FVector(0.f, 0.f, TowerHeight + 400.f), FVector(480.f, 480.f, 200.f));
+	Tower = KeeperArt::Add(this, TEXT("Tower"), KeeperArt::Mesh(TEXT("SM_Lighthouse")));
+	Lens = KeeperArt::AddEffect(this, TEXT("Lens"), KeeperArt::Mesh(TEXT("SM_Lens")));
 
 	Lantern = CreateDefaultSubobject<USceneComponent>(TEXT("Lantern"));
 	Lantern->SetupAttachment(RootComponent);
-	Lantern->SetRelativeLocation(FVector(0.f, 0.f, TowerHeight + 170.f));
+	Lantern->SetRelativeLocation(FVector(0.f, 0.f, LanternHeight));
 
-	Beam = CreateDefaultSubobject<USpotLightComponent>(TEXT("Beam"));
-	Beam->SetupAttachment(Lantern);
-	Beam->SetRelativeRotation(FRotator(-9.f, 0.f, 0.f));
-	Beam->IntensityUnits = ELightUnits::Candelas;
-	Beam->Intensity = 60000.f;
-	Beam->AttenuationRadius = 30000.f;
-	Beam->InnerConeAngle = 3.f;
-	Beam->OuterConeAngle = 7.f;
-	Beam->LightColor = FColor(255, 240, 205);
-	Beam->VolumetricScatteringIntensity = 4.f;
+	const auto MakeBeam = [this](const TCHAR* Name, float Yaw)
+	{
+		USpotLightComponent* Light = CreateDefaultSubobject<USpotLightComponent>(Name);
+		Light->SetupAttachment(Lantern);
+		Light->SetRelativeRotation(FRotator(-9.f, Yaw, 0.f));
+		Light->IntensityUnits = ELightUnits::Candelas;
+		Light->Intensity = 60000.f;
+		Light->AttenuationRadius = 30000.f;
+		Light->InnerConeAngle = 3.f;
+		Light->OuterConeAngle = 7.f;
+		Light->LightColor = FColor(255, 240, 205);
+		Light->VolumetricScatteringIntensity = 4.f;
+		// The iron bars around the lens would chop the beam up.
+		Light->CastShadows = false;
+		return Light;
+	};
+	Beam = MakeBeam(TEXT("Beam"), 0.f);
+	BackBeam = MakeBeam(TEXT("BackBeam"), 180.f);
 
 	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glow"));
 	Glow->SetupAttachment(Lantern);
@@ -51,14 +57,20 @@ AKeeperLighthouse::AKeeperLighthouse()
 void AKeeperLighthouse::BeginPlay()
 {
 	Super::BeginPlay();
-	KeeperProp::Tint(Tower, FLinearColor(0.55f, 0.52f, 0.47f));
-	KeeperProp::Tint(Roof, FLinearColor(0.2f, 0.02f, 0.015f));
+
+	LensMaterial = Lens->CreateAndSetMaterialInstanceDynamic(0);
+	const int32 Windows = Tower->GetMaterialIndex(TEXT("Glass"));
+	if (Windows != INDEX_NONE)
+	{
+		WindowMaterial = Tower->CreateAndSetMaterialInstanceDynamic(Windows);
+	}
 
 	for (TActorIterator<AKeeperGenerator> It(GetWorld()); It; ++It)
 	{
 		Generator = *It;
 		break;
 	}
+	SetPowered(false);
 }
 
 void AKeeperLighthouse::Tick(float DeltaSeconds)
@@ -66,10 +78,24 @@ void AKeeperLighthouse::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	const bool bPowered = Generator.IsValid() && Generator->IsRunning();
-	Beam->SetVisibility(bPowered);
-	Glow->SetVisibility(bPowered);
+	SetPowered(bPowered);
 	if (bPowered)
 	{
 		Lantern->AddRelativeRotation(FRotator(0.f, BeamDegreesPerSecond * DeltaSeconds, 0.f));
+	}
+}
+
+void AKeeperLighthouse::SetPowered(bool bPowered)
+{
+	Beam->SetVisibility(bPowered);
+	BackBeam->SetVisibility(bPowered);
+	Glow->SetVisibility(bPowered);
+	if (LensMaterial)
+	{
+		LensMaterial->SetScalarParameterValue(TEXT("Glow"), bPowered ? 30.f : 0.f);
+	}
+	if (WindowMaterial)
+	{
+		WindowMaterial->SetScalarParameterValue(TEXT("Glow"), bPowered ? 2.5f : 0.f);
 	}
 }

@@ -9,7 +9,7 @@ class UKeeperLightSource;
 class UPointLightComponent;
 class UStaticMeshComponent;
 
-/** A fire basket fed with wood. It makes a small safe circle while it burns. */
+/** A barrel stove fed with wood. It makes a small safe circle while it burns. */
 UCLASS()
 class AKeeperLamp : public AActor, public IKeeperInteractable
 {
@@ -30,7 +30,7 @@ private:
 	void Refresh();
 
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> Basket;
+	TObjectPtr<UStaticMeshComponent> Fire;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UPointLightComponent> Flame;
