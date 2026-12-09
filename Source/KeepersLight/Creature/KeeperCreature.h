@@ -10,7 +10,8 @@ class UKeeperLightSubsystem;
 
 /**
  * What comes out of the sea at night. It walks straight at the keeper in the
- * dark, circles when the keeper stands in light and flees when lit itself.
+ * dark, circles when the keeper stands in light and flees when lit itself, and
+ * for a few seconds after.
  */
 UCLASS()
 class AKeeperCreature : public ACharacter
@@ -54,6 +55,9 @@ private:
 
 	EKeeperCreatureMood Mood = EKeeperCreatureMood::Hunt;
 	float HuntSpeed = 300.f;
+	float FrightSeconds = 4.f;
+	/** Time left backing off after light touched it. */
+	float Fright = 0.f;
 	float AttackCooldown = 0.f;
 	/** Time left in the swing, and until the claws land. */
 	float SwingTime = 0.f;

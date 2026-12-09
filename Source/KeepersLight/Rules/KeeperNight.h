@@ -35,6 +35,15 @@ namespace KeeperNightRules
 		return 300.f + 40.f * (FMath::Clamp(Night, 1, 3) - 1);
 	}
 
+	/**
+	 * How long a creature keeps backing off after the light leaves it. This is the
+	 * keeper's window to crank the generator or throw the breaker.
+	 */
+	inline float FrightSeconds(int32 Night)
+	{
+		return 4.f - 0.75f * (FMath::Clamp(Night, 1, 3) - 1);
+	}
+
 	inline TArray<FKeeperStormBeat> Storm(int32 Night)
 	{
 		using E = EKeeperStormEvent;

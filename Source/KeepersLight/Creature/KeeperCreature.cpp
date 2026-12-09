@@ -78,6 +78,7 @@ void AKeeperCreature::BeginPlay()
 void AKeeperCreature::SetNight(int32 Night)
 {
 	HuntSpeed = KeeperNightRules::HuntSpeed(Night);
+	FrightSeconds = KeeperNightRules::FrightSeconds(Night);
 }
 
 void AKeeperCreature::Retreat()
@@ -150,7 +151,9 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 	const FVector Direction = ToPlayer.GetSafeNormal2D();
 
 	const EKeeperCreatureMood Before = Mood;
-	Mood = KeeperCreatureRules::Decide(Lights->IsLit(Here), Lights->IsLit(Player->GetActorLocation()),
+	const bool bLit = Lights->IsLit(Here);
+	Fright = bLit ? FrightSeconds : FMath::Max(0.f, Fright - DeltaSeconds);
+	Mood = KeeperCreatureRules::Decide(Fright > 0.f, Lights->IsLit(Player->GetActorLocation()),
 		ToPlayer.Size2D(), AttackRange);
 
 	if (Mood == EKeeperCreatureMood::Flee && Before != EKeeperCreatureMood::Flee && HissCooldown <= 0.f)
@@ -169,7 +172,8 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 		const UKeeperLightSource* Source = Lights->FindCovering(Here);
 		const FVector Out = Source ? (Here - Source->GetComponentLocation()).GetSafeNormal2D() : -Direction;
 		Wish = Steer(Out, Player, *Lights, false);
-		Speed = FleeSpeed;
+		// It bolts out of the beam, then only edges away while the memory lasts.
+		Speed = bLit ? FleeSpeed : StalkSpeed;
 		break;
 	}
 

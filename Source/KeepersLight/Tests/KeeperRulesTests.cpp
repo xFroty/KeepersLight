@@ -66,6 +66,8 @@ bool FKeeperNightRulesTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("One more creature each night"), KeeperNightRules::Creatures(Night), Night);
 		TestTrue(TEXT("A walking keeper can still get away"), KeeperNightRules::HuntSpeed(Night) < 400.f);
 
+		TestTrue(TEXT("A frightened one stays off long enough to throw the breaker"), KeeperNightRules::FrightSeconds(Night) >= 2.f);
+
 		const TArray<FKeeperStormBeat> Storm = KeeperNightRules::Storm(Night);
 		TestTrue(TEXT("Each storm is at least as rough as the last"), Storm.Num() >= Beats);
 		Beats = Storm.Num();
