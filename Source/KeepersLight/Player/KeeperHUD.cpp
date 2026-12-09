@@ -86,6 +86,7 @@ void AKeeperHUD::BeginPlay()
 	}
 	else
 	{
+		FKeeperSettings::Get().FitQualityOnce();
 		ShowTitle();
 	}
 }

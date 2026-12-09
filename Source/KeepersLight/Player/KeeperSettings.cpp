@@ -1,7 +1,10 @@
 #include "Player/KeeperSettings.h"
 
 #include "AudioDevice.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Misc/App.h"
 #include "Misc/ConfigCacheIni.h"
 
 namespace
@@ -32,6 +35,22 @@ void FKeeperSettings::Save() const
 	GConfig->SetBool(Section, TEXT("InvertY"), bInvertY, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("FieldOfView"), FieldOfView, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Brightness"), Brightness, GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
+}
+
+void FKeeperSettings::FitQualityOnce() const
+{
+	bool bFitted = false;
+	GConfig->GetBool(Section, TEXT("QualityFitted"), bFitted, GGameUserSettingsIni);
+	// Test runs keep whatever the developer has chosen.
+	if (bFitted || FApp::IsUnattended() || !GEngine || GIsEditor)
+	{
+		return;
+	}
+	UGameUserSettings* Video = GEngine->GetGameUserSettings();
+	Video->RunHardwareBenchmark();
+	Video->ApplyHardwareBenchmarkResults();
+	GConfig->SetBool(Section, TEXT("QualityFitted"), true, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
