@@ -14,6 +14,7 @@
 #include "Misc/Paths.h"
 #include "Player/KeeperCharacter.h"
 #include "Player/KeeperHUD.h"
+#include "UI/SKeeperMenu.h"
 #include "UnrealClient.h"
 #include "World/KeeperGenerator.h"
 #include "World/KeeperLamp.h"
@@ -116,7 +117,20 @@ void UKeeperTour::Plan()
 			Cast<AKeeperHUD>(GetWorld()->GetFirstPlayerController()->GetHUD())->Begin();
 		}
 	}, true);
-	Add(TEXT("02_aerial"), FVector(-6800, -4800, 3600), FVector(0, 0, 0));
+	// The menu pages, which nothing else ever opens.
+	for (const TPair<const TCHAR*, EKeeperMenuPage>& Page : { TPair<const TCHAR*, EKeeperMenuPage>(TEXT("01b_howto"), EKeeperMenuPage::HowToPlay),
+		TPair<const TCHAR*, EKeeperMenuPage>(TEXT("01c_settings"), EKeeperMenuPage::Settings),
+		TPair<const TCHAR*, EKeeperMenuPage>(TEXT("01d_pause"), EKeeperMenuPage::Pause) })
+	{
+		Add(Page.Key, FVector(-700, 0, 265), FVector(900, 0, 700), [this, Which = Page.Value]
+		{
+			Cast<AKeeperHUD>(GetWorld()->GetFirstPlayerController()->GetHUD())->ShowPage(Which);
+		}, true);
+	}
+	Add(TEXT("02_aerial"), FVector(-6800, -4800, 3600), FVector(0, 0, 0), [this]
+	{
+		Cast<AKeeperHUD>(GetWorld()->GetFirstPlayerController()->GetHUD())->Resume();
+	});
 	Add(TEXT("03_shore"), FVector(-2500, -2200, 270), FVector(-3600, -3000, 40));
 	Add(TEXT("04_yard"), FVector(-420, -80, 280), FVector(250, -700, 120));
 	Add(TEXT("05_pier"), FVector(-2600, -600, 330), FVector(-3900, 100, 60));
