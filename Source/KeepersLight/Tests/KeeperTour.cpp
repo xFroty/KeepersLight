@@ -1,0 +1,155 @@
+#include "Tests/KeeperTour.h"
+
+#include "Creature/KeeperCreature.h"
+#include "EngineUtils.h"
+#include "Game/KeeperGameMode.h"
+#include "Game/KeeperGameState.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "KeepersLight.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Player/KeeperCharacter.h"
+#include "UnrealClient.h"
+#include "World/KeeperGenerator.h"
+#include "World/KeeperLamp.h"
+
+namespace
+{
+	/** Long enough for lighting and temporal effects to settle after a jump. */
+	constexpr float Settle = 2.5f;
+	constexpr float EyeHeight = 68.f;
+}
+
+bool UKeeperTour::ShouldCreateSubsystem(UObject* Outer) const
+{
+#if UE_BUILD_SHIPPING
+	return false;
+#else
+	const UWorld* World = Cast<UWorld>(Outer);
+	return World && World->IsGameWorld() && FParse::Param(FCommandLine::Get(), TEXT("KeeperTour"));
+#endif
+}
+
+TStatId UKeeperTour::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(UKeeperTour, STATGROUP_Tickables);
+}
+
+void UKeeperTour::Tick(float DeltaSeconds)
+{
+	AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
+	if (!Player || !Player->GetController())
+	{
+		return;
+	}
+	if (Stops.IsEmpty())
+	{
+		Player->DisableInput(Cast<APlayerController>(Player->GetController()));
+		Player->GetCharacterMovement()->DisableMovement();
+		Player->SetActorEnableCollision(false);
+		Plan();
+		MoveTo(Stops[0]);
+	}
+
+	Waited += DeltaSeconds;
+	if (!Stops.IsValidIndex(Next))
+	{
+		if (Waited > 2.f)
+		{
+			UE_LOG(LogKeepersLight, Display, TEXT("TOUR DONE"));
+			FPlatformMisc::RequestExit(false);
+		}
+		return;
+	}
+
+	if (!bArrived && Waited >= 0.f)
+	{
+		bArrived = true;
+		MoveTo(Stops[Next]);
+		if (Stops[Next].Prepare)
+		{
+			Stops[Next].Prepare();
+		}
+	}
+	if (bArrived && Waited >= Settle)
+	{
+		const FString File = FPaths::ProjectSavedDir() / TEXT("Tour") / (Stops[Next].Name + TEXT(".png"));
+		FScreenshotRequest::RequestScreenshot(File, true, false);
+		UE_LOG(LogKeepersLight, Display, TEXT("TOUR %s fps=%.0f"), *Stops[Next].Name, 1.f / FMath::Max(DeltaSeconds, 0.001f));
+		++Next;
+		bArrived = false;
+		// Give the screenshot a moment before the camera leaves.
+		Waited = -0.3f;
+	}
+}
+
+void UKeeperTour::MoveTo(const FStop& Stop)
+{
+	AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
+	Player->SetActorLocation(Stop.Eye - FVector(0.f, 0.f, EyeHeight));
+	Player->GetController()->SetControlRotation((Stop.Target - Stop.Eye).Rotation());
+}
+
+void UKeeperTour::Plan()
+{
+	const auto Add = [this](const TCHAR* Name, const FVector& Eye, const FVector& Target, TFunction<void()> Prepare = nullptr)
+	{
+		Stops.Add({ Name, Eye, Target, MoveTemp(Prepare) });
+	};
+
+	Add(TEXT("01_start"), FVector(-700, 0, 265), FVector(900, 0, 700));
+	Add(TEXT("02_aerial"), FVector(-6800, -4800, 3600), FVector(0, 0, 0));
+	Add(TEXT("03_shore"), FVector(-2500, -2200, 270), FVector(-3600, -3000, 40));
+	Add(TEXT("04_yard"), FVector(-420, -80, 280), FVector(250, -700, 120));
+	Add(TEXT("05_pier"), FVector(-2600, -600, 330), FVector(-3900, 100, 60));
+	Add(TEXT("06_pickup"), FVector(-1260, 220, 235), FVector(-1100, 300, 110));
+	Add(TEXT("07_tower"), FVector(150, 520, 270), FVector(900, 0, 1300));
+	Add(TEXT("08_sea"), FVector(2900, 1900, 420), FVector(9000, 4000, 0));
+
+	Add(TEXT("09_night_dark"), FVector(-700, 0, 265), FVector(900, 0, 700), [this]
+	{
+		GetWorld()->GetGameState<AKeeperGameState>()->SkipPhase();
+	});
+	Add(TEXT("10_night_lit"), FVector(-700, 0, 265), FVector(900, 0, 700), [this]
+	{
+		AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
+		Player->AddResource(EKeeperResource::Scrap, 3);
+		Player->AddResource(EKeeperResource::Fuel, 3);
+		Player->AddResource(EKeeperResource::Wood, 9);
+		for (TActorIterator<AKeeperGenerator> It(GetWorld()); It; ++It)
+		{
+			It->Interact(*Player);
+			It->Interact(*Player);
+			It->Interact(*Player);
+		}
+		for (TActorIterator<AKeeperLamp> It(GetWorld()); It; ++It)
+		{
+			It->Interact(*Player);
+			It->Interact(*Player);
+		}
+	});
+	Add(TEXT("11_night_fire"), FVector(-1130, 720, 260), FVector(-900, 900, 170));
+	Add(TEXT("12_night_creature"), FVector(-2600, -1200, 265), FVector(-2270, -1200, 220), [this]
+	{
+		AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
+		Player->SetFlashlight(true);
+		for (AKeeperCreature* Creature : GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures())
+		{
+			// Held still for its portrait.
+			Creature->SetActorTickEnabled(false);
+			Creature->GetCharacterMovement()->DisableMovement();
+			Creature->SetActorLocationAndRotation(FVector(-2270, -1200, 205), FRotator(0.f, 180.f, 0.f));
+		}
+	});
+	Add(TEXT("13_night_aerial"), FVector(-5200, -3800, 2600), FVector(200, 0, 300), [this]
+	{
+		Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0))->SetFlashlight(false);
+	});
+	Add(TEXT("14_night_shore"), FVector(-2500, -2200, 270), FVector(-3600, -3000, 40), [this]
+	{
+		Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0))->SetFlashlight(true);
+	});
+}
