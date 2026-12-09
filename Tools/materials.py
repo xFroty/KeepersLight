@@ -329,9 +329,14 @@ return Hue * Body * Body * Intensity;
     return g.finish()
 
 
-def rain(folder, weather):
+def rain(folder, weather, shape):
     """Falling streaks. Lit, so they flash in the torch beam and near the fires."""
     g = Graph(folder, "M_Rain", blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True)
+    rain_graph(g, weather, shape)
+    return g.finish()
+
+
+def rain_graph(g, weather, shape):
     uv = g.node(unreal.MaterialExpressionTextureCoordinate)
     data = g.node(unreal.MaterialExpressionTextureCoordinate, coordinate_index=1)
     amount = g.weather(weather, "Rain")
@@ -341,11 +346,19 @@ float Top = 1 - UV.y;
 float2 Wind = float2(190, 70);
 return float3(Wind * (1 - Fallen) - Wind * Top * 0.045, (Fallen - Data.x) * 1600);
 """, 3, UV=uv, Data=data, Time=g.node(unreal.MaterialExpressionTime)), P.MP_WORLD_POSITION_OFFSET)
-    g.to(g.custom("return Rain * 0.33 * saturate(1 - abs(UV.x - 0.5) * 1.6) * saturate(UV.y * (1 - UV.y) * 5);",
-                  1, UV=uv, Rain=amount), P.MP_OPACITY)
+    # No rain under the shed roof. The position includes the fall, so it is where the drop is drawn.
+    dry = """
+float2 At = P.xy - float2(%.1f, %.1f);
+float Roof = %.1f + At.y * %.4f;
+float Under = step(%.1f, At.x) * step(At.x, %.1f) * step(%.1f, At.y) * step(At.y, %.1f) * step(P.z, Roof);
+""" % (shape.SHED[0], shape.SHED[1],
+       shape.height(*shape.SHED) - shape.SHED_SINK + shape.ROOF_BACK, shape.ROOF_RISE,
+       shape.ROOF_ACROSS[0], shape.ROOF_ACROSS[1], shape.ROOF_DEPTH[0], shape.ROOF_DEPTH[1])
+    g.to(g.custom(dry + "return (1 - Under) * Rain * 0.33 * saturate(1 - abs(UV.x - 0.5) * 1.6)"
+                  " * saturate(UV.y * (1 - UV.y) * 5);",
+                  1, UV=uv, Rain=amount, P=g.node(unreal.MaterialExpressionWorldPosition)), P.MP_OPACITY)
     g.to(g.constant(0.65, 0.7, 0.8), P.MP_BASE_COLOR)
     g.to(g.constant(0.015, 0.022, 0.032), P.MP_EMISSIVE_COLOR)
-    return g.finish()
 
 
 def glowing(folder, name, color, glow, roughness=0.1, base=(0.02, 0.02, 0.02), **settings):
@@ -467,7 +480,7 @@ def build(folder, texture_folder, shape):
         "Glass": glowing(folder, "M_Glass", (1.0, 0.6, 0.25), 0.0, roughness=0.04, used_with_nanite=True),
         "Lens": glowing(folder, "M_Lens", (1.0, 0.82, 0.5), 0.0, base=(0.1, 0.09, 0.07)),
         "Flame": flame(folder),
-        "Rain": rain(folder, weather),
+        "Rain": rain(folder, weather, shape),
         "DrownedSkin": drowned_skin(folder, textures),
         "DrownedEyes": glowing(folder, "M_DrownedEyes", (0.6, 1.0, 0.75), 18.0,
                                shading_model=unlit, used_with_skeletal_mesh=True),

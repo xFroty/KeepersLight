@@ -136,6 +136,7 @@ void UKeeperTour::Plan()
 	});
 	Add(TEXT("03_shore"), FVector(-2500, -2200, 270), FVector(-3600, -3000, 40));
 	Add(TEXT("04_yard"), FVector(-420, -80, 280), FVector(250, -700, 120));
+	Add(TEXT("04b_shed"), FVector(560, -360, 270), FVector(130, -790, 150));
 	Add(TEXT("05_pier"), FVector(-2600, -600, 330), FVector(-3900, 100, 60));
 	Add(TEXT("06_pickup"), FVector(-1260, 220, 235), FVector(-1100, 300, 110));
 	Add(TEXT("07_tower"), FVector(150, 520, 270), FVector(900, 0, 1300));
@@ -204,6 +205,11 @@ void UKeeperTour::Plan()
 			Ship->Sail(FVector(170, 0, 0));
 		}
 	}, true);
+	// Under the shed roof in a storm: the rain has to stay outside.
+	Add(TEXT("16b_night_shed"), FVector(420, -730, 262), FVector(150, -380, 215), [this]
+	{
+		Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0))->SetFlashlight(true);
+	});
 	Add(TEXT("17_won"), FVector(-700, 0, 265), FVector(900, 0, 700), [this]
 	{
 		GetWorld()->GetGameState<AKeeperGameState>()->SkipPhase();
