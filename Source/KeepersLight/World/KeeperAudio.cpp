@@ -37,6 +37,20 @@ USoundBase* KeeperAudio::Find(const TCHAR* Name)
 		nullptr, LOAD_NoWarn | LOAD_Quiet);
 }
 
+TArray<USoundBase*> KeeperAudio::LoadAll()
+{
+	TArray<USoundBase*> Sounds;
+	for (const TCHAR* Name : { TEXT("amb_night"), TEXT("amb_rain"), TEXT("amb_sea"), TEXT("amb_wind"), TEXT("click"),
+		TEXT("creature_attack"), TEXT("creature_flee"), TEXT("creature_idle_1"), TEXT("creature_idle_2"),
+		TEXT("creature_idle_3"), TEXT("dawn"), TEXT("fire_loop"), TEXT("foghorn"), TEXT("gen_loop"), TEXT("heartbeat_loop"),
+		TEXT("hurt"), TEXT("ignite"), TEXT("pour"), TEXT("repair"), TEXT("step_1"), TEXT("step_2"), TEXT("step_3"),
+		TEXT("step_4"), TEXT("step_5"), TEXT("take"), TEXT("thunder_1"), TEXT("thunder_2"), TEXT("thunder_3") })
+	{
+		Sounds.Add(Find(Name));
+	}
+	return Sounds;
+}
+
 void KeeperAudio::Play(const UObject* Context, const TCHAR* Name, float Volume, float Pitch)
 {
 	if (USoundBase* Sound = Find(Name))

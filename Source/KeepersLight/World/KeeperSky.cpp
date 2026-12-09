@@ -111,6 +111,7 @@ void AKeeperSky::OnConstruction(const FTransform& Transform)
 void AKeeperSky::BeginPlay()
 {
 	Super::BeginPlay();
+	Sounds.Append(KeeperAudio::LoadAll());
 	WindSound = KeeperAudio::Loop(RootComponent, TEXT("amb_wind"));
 	SeaSound = KeeperAudio::Loop(RootComponent, TEXT("amb_sea"));
 	RefreshBrightness();

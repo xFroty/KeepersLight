@@ -5,6 +5,7 @@
 #include "KeeperSky.generated.h"
 
 class UAudioComponent;
+class USoundBase;
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UMaterialParameterCollection;
@@ -41,6 +42,10 @@ private:
 	float UpdateLightning(const FKeeperClock& Clock, float DayAmount, float DeltaSeconds);
 	/** Wind, surf, rain and the night itself. */
 	void UpdateSound(const FKeeperClock& Clock, float DayAmount, float DeltaSeconds);
+
+	/** Every sound the game has, held so none is loaded in the middle of a night. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USoundBase>> Sounds;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UDirectionalLightComponent> Sun;

@@ -11,6 +11,9 @@ namespace KeeperAudio
 {
 	USoundBase* Find(const TCHAR* Name);
 
+	/** Loads every sound now, so none of them stalls a frame the first time it plays. */
+	TArray<USoundBase*> LoadAll();
+
 	/** A sound in the keeper's own ears: interface, voice, weather. */
 	void Play(const UObject* Context, const TCHAR* Name, float Volume = 1.f, float Pitch = 1.f);
 
