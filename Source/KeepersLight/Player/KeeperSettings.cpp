@@ -1,0 +1,45 @@
+#include "Player/KeeperSettings.h"
+
+#include "AudioDevice.h"
+#include "Engine/World.h"
+#include "Misc/ConfigCacheIni.h"
+
+namespace
+{
+	const TCHAR* Section = TEXT("KeepersLight");
+}
+
+FKeeperSettings& FKeeperSettings::Get()
+{
+	static FKeeperSettings Settings;
+	static bool bLoaded = false;
+	if (!bLoaded && GConfig)
+	{
+		bLoaded = true;
+		GConfig->GetFloat(Section, TEXT("Sensitivity"), Settings.Sensitivity, GGameUserSettingsIni);
+		GConfig->GetFloat(Section, TEXT("Volume"), Settings.Volume, GGameUserSettingsIni);
+		GConfig->GetBool(Section, TEXT("InvertY"), Settings.bInvertY, GGameUserSettingsIni);
+		GConfig->GetFloat(Section, TEXT("FieldOfView"), Settings.FieldOfView, GGameUserSettingsIni);
+	}
+	return Settings;
+}
+
+void FKeeperSettings::Save() const
+{
+	GConfig->SetFloat(Section, TEXT("Sensitivity"), Sensitivity, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("Volume"), Volume, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("InvertY"), bInvertY, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("FieldOfView"), FieldOfView, GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
+}
+
+void FKeeperSettings::ApplyVolume(const UWorld* World) const
+{
+	if (World)
+	{
+		if (FAudioDeviceHandle Device = World->GetAudioDevice())
+		{
+			Device->SetTransientPrimaryVolume(Volume);
+		}
+	}
+}

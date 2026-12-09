@@ -1,0 +1,18 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+/** The player's own preferences, kept in GameUserSettings.ini. Video quality lives in UGameUserSettings. */
+struct FKeeperSettings
+{
+	float Sensitivity = 1.f;
+	float Volume = 0.8f;
+	bool bInvertY = false;
+	float FieldOfView = 90.f;
+
+	static FKeeperSettings& Get();
+
+	void Save() const;
+	/** Sends the volume to the sound device of this world. */
+	void ApplyVolume(const UWorld* World) const;
+};

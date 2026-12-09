@@ -4,11 +4,13 @@
 #include "GameFramework/Character.h"
 #include "KeeperCharacter.generated.h"
 
+class UAudioComponent;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class UKeeperLightSource;
 class USpotLightComponent;
+class UStaticMeshComponent;
 struct FInputActionValue;
 
 UENUM(BlueprintType)
@@ -19,7 +21,7 @@ enum class EKeeperResource : uint8
 	Scrap
 };
 
-/** The keeper: first-person movement, a flashlight, an inventory and health. */
+/** The keeper: first-person movement, a hand torch, an inventory, health and breath. */
 UCLASS()
 class AKeeperCharacter : public ACharacter
 {
@@ -39,6 +41,10 @@ public:
 
 	float GetHealth() const { return Health; }
 	float GetBattery() const { return Battery; }
+	float GetStamina() const { return Stamina; }
+	bool IsWinded() const { return bWinded; }
+	/** 1 right after a blow, fading to 0. */
+	float GetHurtFlash() const { return HurtFlash; }
 	void Hurt(float Damage);
 
 	bool IsFlashlightOn() const;
@@ -46,29 +52,54 @@ public:
 
 	/** The interactable the player is looking at, if any. */
 	AActor* GetFocused() const { return Focused.Get(); }
+	/** Uses what is in focus at once, however long it normally takes. */
 	void UseFocused();
+	/** How far along a held action is, 0 when nothing is being held. */
+	float GetHoldProgress() const;
 
 private:
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
-	void StartSprint();
-	void StopSprint();
+	void StartSprint() { bWantsSprint = true; }
+	void StopSprint() { bWantsSprint = false; }
+	void PressUse();
+	void ReleaseUse();
 	void ToggleFlashlight();
 	void Restart();
-	void Quit();
+	void Pause();
 
 	void UpdateFocus();
+	void UpdateHold(float DeltaSeconds);
+	void UpdateBreath(float DeltaSeconds);
+	void UpdateHealth(float DeltaSeconds);
 	void UpdateBattery(float DeltaSeconds);
+	/** Footsteps, head bob, the sway of the torch hand and the wider view while running. */
+	void UpdateBody(float DeltaSeconds);
 	void ReturnFromSea();
+	/** The fall of a keeper who has been taken. */
+	void Collapse(float DeltaSeconds);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UCameraComponent> Camera;
+
+	/** Carries the torch and the hand that holds it. */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USceneComponent> Carry;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> Torch;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> Hand;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USpotLightComponent> Flashlight;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UKeeperLightSource> FlashlightZone;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> Heartbeat;
 
 	UPROPERTY()
 	TObjectPtr<UInputMappingContext> Mapping;
@@ -77,8 +108,20 @@ private:
 	TArray<TObjectPtr<UInputAction>> Actions;
 
 	TWeakObjectPtr<AActor> Focused;
+	TWeakObjectPtr<AActor> Holding;
+	float HeldFor = 0.f;
 	FVector StartLocation = FVector::ZeroVector;
 	int32 Resources[3] = { 0, 0, 0 };
 	float Health = 100.f;
 	float Battery = 100.f;
+	float Stamina = 100.f;
+	float RestDelay = 0.f;
+	float HurtFlash = 0.f;
+	float Fallen = 0.f;
+	float StepPhase = 0.f;
+	float BobAmount = 0.f;
+	FRotator LastView = FRotator::ZeroRotator;
+	FRotator Sway = FRotator::ZeroRotator;
+	bool bWantsSprint = false;
+	bool bWinded = false;
 };

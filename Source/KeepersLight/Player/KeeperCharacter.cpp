@@ -1,8 +1,10 @@
 #include "Player/KeeperCharacter.h"
 
 #include "Camera/CameraComponent.h"
+#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Game/KeeperGameState.h"
@@ -12,20 +14,33 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "Kismet/GameplayStatics.h"
-#include "Kismet/KismetSystemLibrary.h"
-#include "KeepersLight.h"
+#include "Player/KeeperHUD.h"
+#include "Player/KeeperSettings.h"
+#include "World/KeeperArt.h"
+#include "World/KeeperAudio.h"
+#include "World/KeeperGenerator.h"
 #include "World/KeeperInteractable.h"
 #include "World/KeeperLightSource.h"
 
 namespace
 {
-	constexpr float WalkSpeed = 450.f;
-	constexpr float SprintSpeed = 700.f;
+	constexpr float WalkSpeed = 380.f;
+	constexpr float SprintSpeed = 620.f;
 	constexpr float InteractReach = 320.f;
-	constexpr float BatterySeconds = 60.f;
-	constexpr float DayRechargeSeconds = 30.f;
-	constexpr float HealthRegenPerSecond = 4.f;
+	constexpr float BatterySeconds = 75.f;
+	constexpr float DayRechargeSeconds = 25.f;
+	/** Battery gained per second beside the running generator. */
+	constexpr float ChargeAtGenerator = 2.5f;
+	constexpr float SprintSeconds = 6.f;
+	constexpr float RecoverSeconds = 8.f;
+	/** Breath needed before a winded keeper can run again. */
+	constexpr float SecondWind = 30.f;
+	constexpr float DayHealing = 6.f;
+	constexpr float LitHealing = 3.f;
 	constexpr float SeaDepth = -60.f;
+	constexpr float EyeHeight = 68.f;
+	constexpr float StrideLength = 150.f;
+	const FVector CarryRest(46.f, 19.f, -27.f);
 }
 
 AKeeperCharacter::AKeeperCharacter()
@@ -38,18 +53,40 @@ AKeeperCharacter::AKeeperCharacter()
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(GetCapsuleComponent());
-	Camera->SetRelativeLocation(FVector(0.f, 0.f, 68.f));
+	Camera->SetRelativeLocation(FVector(0.f, 0.f, EyeHeight));
 	Camera->bUsePawnControlRotation = true;
+	// The hand is drawn with its own lens and never pokes into walls.
+	Camera->bEnableFirstPersonFieldOfView = true;
+	Camera->FirstPersonFieldOfView = 70.f;
+	Camera->bEnableFirstPersonScale = true;
+	Camera->FirstPersonScale = 0.5f;
+
+	Carry = CreateDefaultSubobject<USceneComponent>(TEXT("Carry"));
+	Carry->SetupAttachment(Camera);
+	Carry->SetRelativeLocation(CarryRest);
+
+	// The scan's lens looks along its side axis; turn it to look ahead.
+	const FRotator Ahead(0.f, -90.f, 0.f);
+	Torch = KeeperArt::AddEffect(this, TEXT("Torch"), KeeperArt::Scan(TEXT("vintage_flashlight")), FVector::ZeroVector, Carry);
+	Torch->SetRelativeRotation(Ahead);
+	Hand = KeeperArt::AddEffect(this, TEXT("Hand"), KeeperArt::Mesh(TEXT("SM_Hand")), FVector::ZeroVector, Carry);
+	Hand->SetRelativeRotation(Ahead);
+	for (UStaticMeshComponent* Piece : { Torch.Get(), Hand.Get() })
+	{
+		Piece->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
+		Piece->bOnlyOwnerSee = true;
+	}
 
 	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
 	Flashlight->SetupAttachment(Camera);
-	Flashlight->SetRelativeLocation(FVector(10.f, 14.f, -12.f));
+	Flashlight->SetRelativeLocation(FVector(34.f, 16.f, -14.f));
 	Flashlight->IntensityUnits = ELightUnits::Candelas;
-	Flashlight->Intensity = 220.f;
-	Flashlight->AttenuationRadius = 2500.f;
-	Flashlight->InnerConeAngle = 12.f;
-	Flashlight->OuterConeAngle = 24.f;
-	Flashlight->LightColor = FColor(255, 244, 224);
+	Flashlight->Intensity = 260.f;
+	Flashlight->AttenuationRadius = 2600.f;
+	Flashlight->InnerConeAngle = 11.f;
+	Flashlight->OuterConeAngle = 25.f;
+	Flashlight->LightColor = FColor(255, 240, 214);
+	Flashlight->VolumetricScatteringIntensity = 2.f;
 	Flashlight->SetVisibility(false);
 
 	FlashlightZone = CreateDefaultSubobject<UKeeperLightSource>(TEXT("FlashlightZone"));
@@ -62,6 +99,8 @@ void AKeeperCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	StartLocation = GetActorLocation();
+	Heartbeat = KeeperAudio::Loop(RootComponent, TEXT("heartbeat_loop"));
+	FKeeperSettings::Get().ApplyVolume(GetWorld());
 }
 
 void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
@@ -100,18 +139,21 @@ void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	UInputAction* LookAction = MakeAction(EInputActionValueType::Axis2D);
 	Mapping->MapKey(LookAction, EKeys::Mouse2D);
 
-	auto MakeButton = [this, &MakeAction](FKey Key)
+	auto MakeButton = [this, &MakeAction](std::initializer_list<FKey> Keys)
 	{
 		UInputAction* Action = MakeAction(EInputActionValueType::Boolean);
-		Mapping->MapKey(Action, Key);
+		for (const FKey& Key : Keys)
+		{
+			Mapping->MapKey(Action, Key);
+		}
 		return Action;
 	};
-	UInputAction* JumpAction = MakeButton(EKeys::SpaceBar);
-	UInputAction* SprintAction = MakeButton(EKeys::LeftShift);
-	UInputAction* InteractAction = MakeButton(EKeys::E);
-	UInputAction* FlashlightAction = MakeButton(EKeys::F);
-	UInputAction* RestartAction = MakeButton(EKeys::R);
-	UInputAction* QuitAction = MakeButton(EKeys::Escape);
+	UInputAction* JumpAction = MakeButton({ EKeys::SpaceBar });
+	UInputAction* SprintAction = MakeButton({ EKeys::LeftShift });
+	UInputAction* UseAction = MakeButton({ EKeys::E });
+	UInputAction* FlashlightAction = MakeButton({ EKeys::F, EKeys::RightMouseButton });
+	UInputAction* RestartAction = MakeButton({ EKeys::R });
+	UInputAction* PauseAction = MakeButton({ EKeys::Escape, EKeys::P });
 
 	if (const APlayerController* PlayerController = Cast<APlayerController>(GetController()))
 	{
@@ -129,10 +171,11 @@ void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Enhanced->BindAction(JumpAction, ETriggerEvent::Completed, static_cast<ACharacter*>(this), &ACharacter::StopJumping);
 	Enhanced->BindAction(SprintAction, ETriggerEvent::Started, this, &AKeeperCharacter::StartSprint);
 	Enhanced->BindAction(SprintAction, ETriggerEvent::Completed, this, &AKeeperCharacter::StopSprint);
-	Enhanced->BindAction(InteractAction, ETriggerEvent::Started, this, &AKeeperCharacter::UseFocused);
+	Enhanced->BindAction(UseAction, ETriggerEvent::Started, this, &AKeeperCharacter::PressUse);
+	Enhanced->BindAction(UseAction, ETriggerEvent::Completed, this, &AKeeperCharacter::ReleaseUse);
 	Enhanced->BindAction(FlashlightAction, ETriggerEvent::Started, this, &AKeeperCharacter::ToggleFlashlight);
 	Enhanced->BindAction(RestartAction, ETriggerEvent::Started, this, &AKeeperCharacter::Restart);
-	Enhanced->BindAction(QuitAction, ETriggerEvent::Started, this, &AKeeperCharacter::Quit);
+	Enhanced->BindAction(PauseAction, ETriggerEvent::Started, this, &AKeeperCharacter::Pause);
 }
 
 void AKeeperCharacter::Tick(float DeltaSeconds)
@@ -140,15 +183,36 @@ void AKeeperCharacter::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	UpdateFocus();
+	UpdateHold(DeltaSeconds);
+	UpdateBreath(DeltaSeconds);
+	UpdateHealth(DeltaSeconds);
 	UpdateBattery(DeltaSeconds);
-	ReturnFromSea();
-
-	const UKeeperLightSubsystem* Lights = GetWorld()->GetSubsystem<UKeeperLightSubsystem>();
-	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
-	if (Health > 0.f && State && (!State->IsNight() || Lights->IsLit(GetActorLocation())))
+	if (Health > 0.f)
 	{
-		Health = FMath::Min(100.f, Health + HealthRegenPerSecond * DeltaSeconds);
+		UpdateBody(DeltaSeconds);
 	}
+	else
+	{
+		Collapse(DeltaSeconds);
+	}
+	ReturnFromSea();
+}
+
+void AKeeperCharacter::Collapse(float DeltaSeconds)
+{
+	if (Fallen == 0.f)
+	{
+		SetFlashlight(false);
+		Carry->SetVisibility(false, true);
+		Camera->bUsePawnControlRotation = false;
+		Camera->SetRelativeRotation(FRotator(GetControlRotation().Pitch, 0.f, 0.f));
+	}
+	// The knees give and the world tips over.
+	Fallen = FMath::Min(1.f, Fallen + DeltaSeconds / 1.3f);
+	const float Drop = Fallen * Fallen;
+	Camera->SetRelativeLocation(FVector(0.f, 0.f, FMath::Lerp(EyeHeight, -62.f, Drop)));
+	Camera->SetRelativeRotation(FMath::RInterpTo(Camera->GetRelativeRotation(),
+		FRotator(8.f, 0.f, 42.f), DeltaSeconds, 2.5f));
 }
 
 void AKeeperCharacter::AddResource(EKeeperResource Type, int32 Amount)
@@ -175,9 +239,12 @@ void AKeeperCharacter::Hurt(float Damage)
 		return;
 	}
 	Health = FMath::Max(0.f, Health - Damage);
+	HurtFlash = 1.f;
+	ReleaseUse();
+	KeeperAudio::Play(this, TEXT("hurt"), 0.9f, FMath::FRandRange(0.94f, 1.06f));
 	if (Health <= 0.f)
 	{
-		State->Lose();
+		State->Lose(EKeeperLoss::Taken);
 		GetCharacterMovement()->DisableMovement();
 	}
 }
@@ -196,6 +263,7 @@ void AKeeperCharacter::SetFlashlight(bool bOn)
 
 void AKeeperCharacter::ToggleFlashlight()
 {
+	KeeperAudio::Play(this, TEXT("click"), 0.6f);
 	SetFlashlight(!IsFlashlightOn());
 }
 
@@ -205,15 +273,103 @@ void AKeeperCharacter::UpdateBattery(float DeltaSeconds)
 	if (IsFlashlightOn())
 	{
 		Battery = FMath::Max(0.f, Battery - DeltaSeconds * 100.f / BatterySeconds);
+		// The beam stutters when the cell is nearly flat.
+		const bool bStutter = Battery < 15.f && FMath::PerlinNoise1D(GetWorld()->GetTimeSeconds() * 14.f) > 0.25f;
+		Flashlight->SetIntensity(bStutter ? 60.f : 260.f);
 		if (Battery <= 0.f)
 		{
 			SetFlashlight(false);
 		}
+		return;
 	}
-	else if (State && !State->IsNight())
+
+	if (State && !State->IsNight())
 	{
 		Battery = FMath::Min(100.f, Battery + DeltaSeconds * 100.f / DayRechargeSeconds);
+		return;
 	}
+	const UKeeperLightSource* Light = GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->FindCovering(GetActorLocation());
+	if (Light && Light->GetOwner() && Light->GetOwner()->IsA<AKeeperGenerator>())
+	{
+		Battery = FMath::Min(100.f, Battery + DeltaSeconds * ChargeAtGenerator);
+	}
+}
+
+void AKeeperCharacter::UpdateBreath(float DeltaSeconds)
+{
+	const bool bRunning = bWantsSprint && !bWinded && GetVelocity().Size2D() > 50.f;
+	if (bRunning)
+	{
+		Stamina = FMath::Max(0.f, Stamina - DeltaSeconds * 100.f / SprintSeconds);
+		RestDelay = 0.8f;
+		bWinded = Stamina <= 0.f;
+	}
+	else if ((RestDelay -= DeltaSeconds) <= 0.f)
+	{
+		Stamina = FMath::Min(100.f, Stamina + DeltaSeconds * 100.f / RecoverSeconds);
+		bWinded = bWinded && Stamina < SecondWind;
+	}
+	GetCharacterMovement()->MaxWalkSpeed = bWantsSprint && !bWinded ? SprintSpeed : WalkSpeed;
+}
+
+void AKeeperCharacter::UpdateHealth(float DeltaSeconds)
+{
+	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	if (Health > 0.f && State)
+	{
+		if (!State->IsNight())
+		{
+			Health = FMath::Min(100.f, Health + DayHealing * DeltaSeconds);
+		}
+		else if (GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->IsLit(GetActorLocation()))
+		{
+			Health = FMath::Min(100.f, Health + LitHealing * DeltaSeconds);
+		}
+	}
+	HurtFlash = FMath::Max(0.f, HurtFlash - DeltaSeconds * 1.6f);
+
+	const bool bFaint = State && State->IsPlaying() && Health < 50.f;
+	KeeperAudio::Drive(Heartbeat, bFaint ? FMath::GetMappedRangeValueClamped(FVector2D(50.f, 15.f), FVector2D(0.35f, 1.f), Health) : 0.f,
+		DeltaSeconds);
+}
+
+void AKeeperCharacter::UpdateBody(float DeltaSeconds)
+{
+	const float Speed = GetVelocity().Size2D();
+	const bool bWalking = Speed > 40.f && GetCharacterMovement()->IsMovingOnGround();
+	if (bWalking)
+	{
+		const float Before = StepPhase;
+		StepPhase += Speed * DeltaSeconds / StrideLength;
+		if (FMath::FloorToInt(StepPhase) != FMath::FloorToInt(Before))
+		{
+			const FString Name = FString::Printf(TEXT("step_%d"), FMath::RandRange(1, 5));
+			KeeperAudio::Play(this, *Name, Speed > WalkSpeed + 50.f ? 0.5f : 0.3f, FMath::FRandRange(0.9f, 1.1f));
+		}
+	}
+	BobAmount = FMath::FInterpTo(BobAmount, bWalking ? FMath::Min(1.6f, Speed / WalkSpeed) : 0.f, DeltaSeconds, 8.f);
+
+	const float Swing = FMath::Sin(StepPhase * PI);
+	const float Dip = -FMath::Abs(Swing);
+	const float Shudder = HurtFlash * HurtFlash;
+	const float Time = GetWorld()->GetTimeSeconds();
+	Camera->SetRelativeLocation(FVector(0.f,
+		Swing * 1.6f * BobAmount + FMath::PerlinNoise1D(Time * 23.f) * 5.f * Shudder,
+		EyeHeight + (Dip + 0.5f) * 3.5f * BobAmount + FMath::PerlinNoise1D(Time * 29.f + 7.f) * 5.f * Shudder));
+
+	// The hand lags a little behind the head and swings with each step.
+	const FRotator View = GetControlRotation();
+	const FRotator Turn = (View - LastView).GetNormalized();
+	LastView = View;
+	const FRotator Wanted(FMath::Clamp(-Turn.Pitch * 1.5f, -6.f, 6.f), FMath::Clamp(-Turn.Yaw * 1.5f, -7.f, 7.f), 0.f);
+	Sway = FMath::RInterpTo(Sway, Wanted, DeltaSeconds, 7.f);
+	const float Breathe = FMath::Sin(Time * 1.7f) * 0.35f;
+	Carry->SetRelativeLocation(CarryRest + FVector(0.f, Swing * 1.4f * BobAmount, Dip * 1.8f * BobAmount + Breathe));
+	Carry->SetRelativeRotation(Sway);
+
+	const bool bSprinting = Speed > WalkSpeed + 50.f;
+	const float Fov = FKeeperSettings::Get().FieldOfView + (bSprinting ? 7.f : 0.f);
+	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Fov, DeltaSeconds, 6.f));
 }
 
 void AKeeperCharacter::UpdateFocus()
@@ -243,6 +399,61 @@ void AKeeperCharacter::UseFocused()
 	}
 }
 
+void AKeeperCharacter::PressUse()
+{
+	const IKeeperInteractable* Target = Cast<IKeeperInteractable>(Focused.Get());
+	if (!Target)
+	{
+		return;
+	}
+	if (Target->GetHoldSeconds(*this) > 0.f)
+	{
+		Holding = Focused;
+		HeldFor = 0.f;
+	}
+	else
+	{
+		UseFocused();
+	}
+}
+
+void AKeeperCharacter::ReleaseUse()
+{
+	Holding = nullptr;
+	HeldFor = 0.f;
+}
+
+float AKeeperCharacter::GetHoldProgress() const
+{
+	const IKeeperInteractable* Target = Cast<IKeeperInteractable>(Holding.Get());
+	const float Needed = Target ? Target->GetHoldSeconds(*this) : 0.f;
+	return Needed > 0.f ? FMath::Min(1.f, HeldFor / Needed) : 0.f;
+}
+
+void AKeeperCharacter::UpdateHold(float DeltaSeconds)
+{
+	if (!Holding.IsValid())
+	{
+		return;
+	}
+	if (Holding != Focused)
+	{
+		ReleaseUse();
+		return;
+	}
+	// Tool noise while the hands are busy.
+	if (HeldFor == 0.f || FMath::FloorToInt(HeldFor / 0.8f) != FMath::FloorToInt((HeldFor + DeltaSeconds) / 0.8f))
+	{
+		KeeperAudio::Play(this, TEXT("click"), 0.5f, FMath::FRandRange(0.5f, 0.8f));
+	}
+	HeldFor += DeltaSeconds;
+	if (GetHoldProgress() >= 1.f)
+	{
+		ReleaseUse();
+		UseFocused();
+	}
+}
+
 void AKeeperCharacter::Move(const FInputActionValue& Value)
 {
 	const FVector2D Axis = Value.Get<FVector2D>();
@@ -253,34 +464,30 @@ void AKeeperCharacter::Move(const FInputActionValue& Value)
 
 void AKeeperCharacter::Look(const FInputActionValue& Value)
 {
-	const FVector2D Axis = Value.Get<FVector2D>();
-	AddControllerYawInput(Axis.X * 0.5f);
-	AddControllerPitchInput(-Axis.Y * 0.5f);
-}
-
-void AKeeperCharacter::StartSprint()
-{
-	GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
-}
-
-void AKeeperCharacter::StopSprint()
-{
-	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	const FKeeperSettings& Settings = FKeeperSettings::Get();
+	const FVector2D Axis = Value.Get<FVector2D>() * 0.45f * Settings.Sensitivity;
+	AddControllerYawInput(Axis.X);
+	AddControllerPitchInput(Settings.bInvertY ? Axis.Y : -Axis.Y);
 }
 
 void AKeeperCharacter::Restart()
 {
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
-	if (State && !State->IsPlaying())
+	if (State && State->HasStarted() && !State->IsPlaying())
 	{
-		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+		UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, TEXT("NoMenu"));
 	}
 }
 
-void AKeeperCharacter::Quit()
+void AKeeperCharacter::Pause()
 {
-	UE_LOG(LogKeepersLight, Log, TEXT("Quit requested from the keyboard"));
-	UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false);
+	if (const APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		if (AKeeperHUD* Hud = Cast<AKeeperHUD>(PlayerController->GetHUD()))
+		{
+			Hud->OpenPauseMenu();
+		}
+	}
 }
 
 void AKeeperCharacter::ReturnFromSea()
