@@ -108,6 +108,8 @@ void UKeeperTour::Plan()
 	const bool bTitle = FParse::Param(FCommandLine::Get(), TEXT("KeeperTourTitle"));
 	if (bTitle)
 	{
+		// The same view without the menu, which Tools/make_branding.py cuts the splash from.
+		Add(TEXT("00_poster"), FVector(-700, 0, 265), FVector(900, 0, 700));
 		Add(TEXT("00_title"), FVector(-700, 0, 265), FVector(900, 0, 700), nullptr, true);
 	}
 	Add(TEXT("01_start"), FVector(-700, 0, 265), FVector(900, 0, 700), [this, bTitle]
