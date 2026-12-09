@@ -1,0 +1,247 @@
+#include "Tests/KeeperSmokeTest.h"
+
+#include "Creature/KeeperCreature.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "Game/KeeperGameMode.h"
+#include "Game/KeeperGameState.h"
+#include "KeepersLight.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Player/KeeperCharacter.h"
+#include "UnrealClient.h"
+#include "World/KeeperGenerator.h"
+#include "World/KeeperLamp.h"
+#include "World/KeeperLighthouse.h"
+#include "World/KeeperPickup.h"
+
+namespace
+{
+	bool IsLoseRun()
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("KeeperSmokeLose"));
+	}
+
+	template <typename T>
+	TArray<T*> FindAll(UWorld* World)
+	{
+		TArray<T*> Found;
+		for (TActorIterator<T> It(World); It; ++It)
+		{
+			Found.Add(*It);
+		}
+		return Found;
+	}
+
+	const FVector DarkSpot(-2600.f, -1200.f, 200.f);
+}
+
+bool UKeeperSmokeTest::ShouldCreateSubsystem(UObject* Outer) const
+{
+#if UE_BUILD_SHIPPING
+	return false;
+#else
+	const UWorld* World = Cast<UWorld>(Outer);
+	return World && World->IsGameWorld()
+		&& (FParse::Param(FCommandLine::Get(), TEXT("KeeperSmoke")) || IsLoseRun());
+#endif
+}
+
+TStatId UKeeperSmokeTest::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(UKeeperSmokeTest, STATGROUP_Tickables);
+}
+
+void UKeeperSmokeTest::Tick(float DeltaSeconds)
+{
+	if (!Player() || !State())
+	{
+		return;
+	}
+	if (Steps.IsEmpty())
+	{
+		// A stray mouse or key press must not steer the scripted run.
+		Player()->DisableInput(Cast<APlayerController>(Player()->GetController()));
+		BuildSteps();
+	}
+	if (!Steps.IsValidIndex(Next))
+	{
+		return;
+	}
+
+	Waited += DeltaSeconds;
+	if (Waited >= Steps[Next].Delay || (Steps[Next].Until && Steps[Next].Until()))
+	{
+		Waited = 0.f;
+		Steps[Next++].Run();
+	}
+}
+
+void UKeeperSmokeTest::BuildSteps()
+{
+	if (IsLoseRun())
+	{
+		Add(2.f, [this] { State()->SkipPhase(); Stand(DarkSpot); });
+		Add(40.f, [this]
+		{
+			Check(State()->GetOutcome() == EKeeperOutcome::Lost, TEXT("Standing in the dark ends the run"));
+			Shot(TEXT("lost"));
+		});
+		Add(2.f, [this] { Finish(); });
+		return;
+	}
+
+	// Long enough for shaders and lighting to settle before the first picture.
+	Add(1.f, [this] { LookAt(FVector(900.f, 0.f, 800.f)); });
+	Add(11.f, [this]
+	{
+		Check(FindAll<AKeeperLighthouse>(GetWorld()).Num() == 1, TEXT("The map has the lighthouse"));
+		Check(!FindAll<AKeeperPickup>(GetWorld()).IsEmpty(), TEXT("The map has resources"));
+		Check(FindAll<AKeeperGenerator>(GetWorld()).Num() == 1, TEXT("The map has one generator"));
+		Check(!FindAll<AKeeperLamp>(GetWorld()).IsEmpty(), TEXT("The map has fire baskets"));
+		Shot(TEXT("day"));
+	});
+
+	// Look at one pickup and use it the way the player would.
+	Add(1.f, [this]
+	{
+		const AKeeperPickup* Pickup = FindAll<AKeeperPickup>(GetWorld())[0];
+		const FVector Target = Pickup->GetActorLocation() + FVector(0.f, 0.f, 20.f);
+		Stand(Pickup->GetActorLocation() + FVector(-150.f, 0.f, 95.f));
+		LookAt(Target);
+	});
+	Add(0.5f, [this]
+	{
+		const AKeeperPickup* Pickup = Cast<AKeeperPickup>(Player()->GetFocused());
+		Check(Pickup != nullptr, TEXT("Looking at a resource focuses it"));
+		if (Pickup)
+		{
+			const EKeeperResource Type = Pickup->Resource;
+			const int32 Before = Player()->GetResource(Type);
+			Player()->UseFocused();
+			Check(Player()->GetResource(Type) == Before + 1, TEXT("Using it adds to the inventory"));
+		}
+	});
+
+	Add(0.5f, [this]
+	{
+		for (AKeeperPickup* Pickup : FindAll<AKeeperPickup>(GetWorld()))
+		{
+			Pickup->Interact(*Player());
+		}
+		AKeeperGenerator* Generator = FindAll<AKeeperGenerator>(GetWorld())[0];
+		Generator->Interact(*Player());
+		Check(Generator->IsRepaired(), TEXT("Scrap repairs the generator"));
+		Generator->Interact(*Player());
+		Generator->Interact(*Player());
+		Check(Generator->IsRunning(), TEXT("Fuel starts the generator"));
+		AKeeperLamp* Lamp = FindAll<AKeeperLamp>(GetWorld())[0];
+		Lamp->Interact(*Player());
+		Lamp->Interact(*Player());
+		Check(Lamp->IsBurning(), TEXT("Wood lights a fire basket"));
+	});
+
+	Add(0.5f, [this]
+	{
+		State()->SkipPhase();
+		Check(State()->IsNight(), TEXT("Night falls"));
+		Check(GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures().Num() == 1, TEXT("One creature on night 1"));
+		Stand(DarkSpot);
+		HealthBefore = Player()->GetHealth();
+	});
+	Add(60.f, [this]
+	{
+		Check(Player()->GetHealth() < HealthBefore, TEXT("The creature reaches and hurts a keeper in the dark"));
+		// Back to the floodlights.
+		Stand(FVector(-150.f, -250.f, 200.f));
+		LookAt(FVector(900.f, 0.f, 700.f));
+		HealthBefore = Player()->GetHealth();
+	}, [this] { return Player()->GetHealth() < HealthBefore; });
+	Add(6.f, [this]
+	{
+		Check(Player()->GetHealth() >= HealthBefore, TEXT("Light keeps the creature away"));
+		Shot(TEXT("night"));
+	});
+
+	Add(1.f, [this]
+	{
+		const auto& Creatures = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures();
+		if (!Creatures.IsEmpty())
+		{
+			// Put it just ahead of a keeper in the dark and shine at it.
+			Stand(DarkSpot);
+			Creatures[0]->SetActorLocation(DarkSpot + FVector(500.f, 0.f, 10.f));
+			LookAt(Creatures[0]->GetActorLocation());
+			Player()->SetFlashlight(true);
+		}
+	});
+	Add(0.25f, [this]
+	{
+		const auto& Creatures = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures();
+		Check(!Creatures.IsEmpty() && Creatures[0]->GetMood() == EKeeperCreatureMood::Flee,
+			TEXT("The flashlight drives it off"));
+		Shot(TEXT("flashlight"));
+	});
+
+	Add(1.f, [this]
+	{
+		Player()->SetFlashlight(false);
+		Stand(FVector(-150.f, -250.f, 200.f));
+		for (int32 Index = 0; Index < 10 && State()->IsPlaying(); ++Index)
+		{
+			State()->SkipPhase();
+		}
+		Check(State()->GetOutcome() == EKeeperOutcome::Won, TEXT("Surviving the third night wins"));
+		Check(GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures().IsEmpty(), TEXT("Dawn removes creatures"));
+	});
+	Add(3.f, [this] { Shot(TEXT("won")); });
+	Add(2.f, [this] { Finish(); });
+}
+
+void UKeeperSmokeTest::Add(float Delay, TFunction<void()> Run, TFunction<bool()> Until)
+{
+	Steps.Add({ Delay, MoveTemp(Run), MoveTemp(Until) });
+}
+
+void UKeeperSmokeTest::Check(bool bPassed, const FString& What)
+{
+	Failures += bPassed ? 0 : 1;
+	UE_LOG(LogKeepersLight, Display, TEXT("SMOKE %s %s"), bPassed ? TEXT("PASS") : TEXT("FAIL"), *What);
+}
+
+void UKeeperSmokeTest::Shot(const FString& Name)
+{
+	FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Smoke") / (Name + TEXT(".png")), true, false);
+}
+
+void UKeeperSmokeTest::Finish()
+{
+	UE_LOG(LogKeepersLight, Display, TEXT("SMOKE DONE failures=%d"), Failures);
+	FPlatformMisc::RequestExitWithStatus(false, Failures ? 1 : 0);
+}
+
+AKeeperCharacter* UKeeperSmokeTest::Player() const
+{
+	return Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
+}
+
+AKeeperGameState* UKeeperSmokeTest::State() const
+{
+	return GetWorld()->GetGameState<AKeeperGameState>();
+}
+
+void UKeeperSmokeTest::Stand(const FVector& Location)
+{
+	Player()->SetActorLocation(Location);
+}
+
+void UKeeperSmokeTest::LookAt(const FVector& Target)
+{
+	if (AController* Controller = Player()->GetController())
+	{
+		const FVector Eyes = Player()->GetActorLocation() + FVector(0.f, 0.f, 68.f);
+		Controller->SetControlRotation((Target - Eyes).Rotation());
+	}
+}

@@ -13,6 +13,7 @@
 #include "InputModifiers.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "KeepersLight.h"
 #include "World/KeeperInteractable.h"
 #include "World/KeeperLightSource.h"
 
@@ -278,6 +279,7 @@ void AKeeperCharacter::Restart()
 
 void AKeeperCharacter::Quit()
 {
+	UE_LOG(LogKeepersLight, Log, TEXT("Quit requested from the keyboard"));
 	UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false);
 }
 
