@@ -17,6 +17,7 @@ public:
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual TStatId GetStatId() const override;
+	virtual bool IsTickableWhenPaused() const override { return true; }
 
 private:
 	struct FStep
@@ -31,6 +32,8 @@ private:
 	void Add(float Delay, TFunction<void()> Run, TFunction<bool()> Until = nullptr);
 	void Check(bool bPassed, const FString& What);
 	void Shot(const FString& Name);
+	/** Presses or releases a key the way the keyboard would, through the input bindings. */
+	void Key(const struct FKey& Pressed, bool bDown);
 	void Finish();
 
 	class AKeeperCharacter* Player() const;
@@ -44,4 +47,6 @@ private:
 	int32 Failures = 0;
 	float HealthBefore = 0.f;
 	FVector WalkFrom = FVector::ZeroVector;
+	/** The kind of thing the E key was pressed on. */
+	int32 Held = 0;
 };

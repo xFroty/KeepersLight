@@ -6,12 +6,15 @@
 #include "GameFramework/PlayerController.h"
 #include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
+#include "InputKeyEventArgs.h"
+#include "Misc/App.h"
 #include "KeepersLight.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Player/KeeperCharacter.h"
+#include "Player/KeeperHUD.h"
 #include "UnrealClient.h"
 #include "World/KeeperFuseBox.h"
 #include "World/KeeperGenerator.h"
@@ -74,7 +77,8 @@ void UKeeperSmokeTest::Tick(float DeltaSeconds)
 		return;
 	}
 
-	Waited += DeltaSeconds;
+	// Counted in real frames so the steps go on while the game is paused.
+	Waited += FApp::GetDeltaTime();
 	if (Waited >= Steps[Next].Delay || (Steps[Next].Until && Steps[Next].Until()))
 	{
 		Waited = 0.f;
@@ -110,17 +114,39 @@ void UKeeperSmokeTest::BuildSteps()
 		Shot(TEXT("day"));
 	});
 
-	// Walk a few steps the way the movement keys would. Everything below teleports,
-	// so without this a keeper who cannot move at all would still pass.
-	Add(0.1f, [this] { WalkFrom = Player()->GetActorLocation(); });
+	// Walk with the movement key. Everything below teleports, so without this a
+	// keeper who cannot move at all would still pass.
+	Add(0.1f, [this]
+	{
+		Player()->EnableInput(Cast<APlayerController>(Player()->GetController()));
+		WalkFrom = Player()->GetActorLocation();
+		Key(EKeys::W, true);
+	});
 	Add(1.5f, [this]
 	{
+		Key(EKeys::W, false);
 		Check(Player()->GetCharacterMovement()->IsMovingOnGround(), TEXT("The keeper stands on the ground"));
-		Check(FVector::Dist2D(Player()->GetActorLocation(), WalkFrom) > 300.f, TEXT("The keeper can walk"));
-	}, [this]
+		Check(FVector::Dist2D(Player()->GetActorLocation(), WalkFrom) > 300.f, TEXT("W walks the keeper"));
+		Key(EKeys::F, true);
+	});
+	Add(0.2f, [this]
 	{
-		Player()->AddMovementInput(FVector::ForwardVector);
-		return false;
+		Key(EKeys::F, false);
+		Check(Player()->IsFlashlightOn(), TEXT("F lights the torch"));
+	});
+	Add(0.2f, [this] { Key(EKeys::F, true); });
+	Add(0.2f, [this]
+	{
+		Key(EKeys::F, false);
+		Check(!Player()->IsFlashlightOn(), TEXT("F puts it out again"));
+		Key(EKeys::Escape, true);
+	});
+	Add(0.3f, [this]
+	{
+		Key(EKeys::Escape, false);
+		Check(UGameplayStatics::IsGamePaused(this), TEXT("Esc pauses"));
+		Cast<AKeeperHUD>(Cast<APlayerController>(Player()->GetController())->GetHUD())->Resume();
+		Check(!UGameplayStatics::IsGamePaused(this), TEXT("Resume carries on"));
 	});
 
 	// Look at one pickup and use it the way the player would.
@@ -135,13 +161,13 @@ void UKeeperSmokeTest::BuildSteps()
 	{
 		const AKeeperPickup* Pickup = Cast<AKeeperPickup>(Player()->GetFocused());
 		Check(Pickup != nullptr, TEXT("Looking at a resource focuses it"));
-		if (Pickup)
-		{
-			const EKeeperResource Type = Pickup->Resource;
-			const int32 Before = Player()->GetResource(Type);
-			Player()->UseFocused();
-			Check(Player()->GetResource(Type) == Before + 1, TEXT("Using it adds to the inventory"));
-		}
+		Held = Pickup ? static_cast<int32>(Pickup->Resource) : 0;
+		Key(EKeys::E, true);
+	});
+	Add(0.3f, [this]
+	{
+		Key(EKeys::E, false);
+		Check(Player()->GetResource(static_cast<EKeeperResource>(Held)) == 1, TEXT("E takes it into the inventory"));
 	});
 
 	Add(0.5f, [this]
@@ -150,9 +176,17 @@ void UKeeperSmokeTest::BuildSteps()
 		{
 			Pickup->Interact(*Player());
 		}
+		const AKeeperGenerator* Generator = FindAll<AKeeperGenerator>(GetWorld())[0];
+		Stand(Generator->GetActorLocation() + FVector(-160.f, 100.f, 100.f));
+	});
+	Add(0.7f, [this] { LookAt(FindAll<AKeeperGenerator>(GetWorld())[0]->GetActorLocation() + FVector(0.f, 0.f, 55.f)); });
+	Add(0.3f, [this] { Key(EKeys::E, true); });
+	Add(3.6f, [this]
+	{
+		Key(EKeys::E, false);
+		Player()->DisableInput(Cast<APlayerController>(Player()->GetController()));
 		AKeeperGenerator* Generator = FindAll<AKeeperGenerator>(GetWorld())[0];
-		Generator->Interact(*Player());
-		Check(Generator->IsRepaired(), TEXT("Scrap repairs the generator"));
+		Check(Generator->IsRepaired(), TEXT("Holding E repairs the generator"));
 		Generator->Interact(*Player());
 		Generator->Interact(*Player());
 		Check(Generator->IsRunning(), TEXT("Fuel starts the generator"));
@@ -269,6 +303,12 @@ void UKeeperSmokeTest::BuildSteps()
 	});
 	Add(3.f, [this] { Shot(TEXT("won")); });
 	Add(2.f, [this] { Finish(); });
+}
+
+void UKeeperSmokeTest::Key(const FKey& Pressed, bool bDown)
+{
+	Cast<APlayerController>(Player()->GetController())->InputKey(
+		FInputKeyEventArgs::CreateSimulated(Pressed, bDown ? IE_Pressed : IE_Released, bDown ? 1.f : 0.f));
 }
 
 void UKeeperSmokeTest::Add(float Delay, TFunction<void()> Run, TFunction<bool()> Until)
