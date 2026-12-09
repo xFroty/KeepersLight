@@ -75,6 +75,8 @@ void SKeeperHud::Construct(const FArguments& Args, AKeeperHUD* InOwner)
 		[ MakeCentre() ]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 120.f)
 		[ MakeRadio() ]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 46.f)
+		[ MakeKeys() ]
 
 		// Fade in from black.
 		+ SOverlay::Slot()
@@ -183,7 +185,7 @@ TSharedRef<SWidget> SKeeperHud::MakeClock()
 TSharedRef<SWidget> SKeeperHud::MakeTasks()
 {
 	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox).Visibility(this, &SKeeperHud::PlayingVisibility);
-	for (int32 Index = 0; Index < 3; ++Index)
+	for (int32 Index = 0; Index < 4; ++Index)
 	{
 		Box->AddSlot().AutoHeight().Padding(0.f, 2.f)
 		[
@@ -325,6 +327,29 @@ TSharedRef<SWidget> SKeeperHud::MakeCentre()
 					[ SNew(SImage).Image(White()).ColorAndOpacity(Amber) ]
 				]
 			]
+		];
+}
+
+TSharedRef<SWidget> SKeeperHud::MakeKeys()
+{
+	// Said once, when it is first needed, for those who went straight to Begin.
+	return SNew(SBox)
+		.Visibility(this, &SKeeperHud::PlayingVisibility)
+		[
+			Label(Title(16.f, 150), Ivory.CopyWithNewOpacity(0.8f), [this]
+			{
+				const AKeeperGameState* Game = State();
+				if (!Game || Game->GetClock().DayNumber != 1)
+				{
+					return FString();
+				}
+				const float Elapsed = Game->GetClock().PhaseElapsed;
+				if (!Game->IsNight())
+				{
+					return FString(Elapsed < 30.f ? TEXT("WASD  MOVE     SHIFT  RUN     E  USE     F  TORCH     ESC  PAUSE") : TEXT(""));
+				}
+				return FString(Elapsed < 20.f ? TEXT("F  TORCH     WHAT COMES OUT OF THE SEA CANNOT BEAR THE LIGHT") : TEXT(""));
+			})
 		];
 }
 

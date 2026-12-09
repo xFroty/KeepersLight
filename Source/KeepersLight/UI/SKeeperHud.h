@@ -29,6 +29,8 @@ private:
 	TSharedRef<SWidget> MakeStock();
 	TSharedRef<SWidget> MakeCentre();
 	TSharedRef<SWidget> MakeRadio();
+	/** The controls, shown briefly the first day and night. */
+	TSharedRef<SWidget> MakeKeys();
 	TSharedRef<SWidget> MakeEnding();
 	TSharedRef<SWidget> MakeBar(const FText& Label, TFunction<float()> Value, TFunction<FLinearColor()> Color);
 
