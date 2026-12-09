@@ -283,33 +283,118 @@ def rain():
     export("SM_Rain", [new_object("SM_Rain", bm, "Rain")])
 
 
+def corrugated(name, width, length, wave=0.022, pitch=0.2, thickness=0.012):
+    """A sheet of corrugated iron lying in XY from the origin toward -Y, solid from both sides."""
+    bm = bmesh.new()
+    columns = max(2, int(width / pitch * 8))
+    for drop, flip in ((0.0, False), (thickness, True)):
+        rows = [[bm.verts.new((i / columns * width, -d, math.sin(i / columns * width / pitch * math.tau) * wave - drop))
+                 for i in range(columns + 1)] for d in (0.0, length)]
+        for i in range(columns):
+            corners = [rows[0][i], rows[1][i], rows[1][i + 1], rows[0][i + 1]]
+            face = bm.faces.new(list(reversed(corners)) if flip else corners)
+            face.smooth = True
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(material("RoofMetal"))
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    box_uv(obj)
+    return obj
+
+
 def shed():
-    """The roofless remains of the keeper's workshop, behind the generator."""
+    """The keeper's workshop behind the generator: three walls under a patched iron roof.
+
+    It opens toward -Y here, which is +Y (toward the generator) in Unreal.
+    """
     reset()
     random.seed(5)
     parts = []
+    across = [v / 100.0 for v in island_shape.ROOF_ACROSS]
+    near, far = [v / 100.0 for v in island_shape.ROOF_DEPTH]
+    rise = island_shape.ROOF_RISE
+
+    def roof_at(depth):
+        return island_shape.ROOF_BACK / 100.0 + depth * rise
+
+    # Back wall, with a window left of the radio.
+    window_low, window_high = 1.25, 1.8
     for i in range(18):
         x = -2.6 + i * 0.3
-        tall = random.uniform(1.6, 2.7)
-        parts.append(block("back", "Planks", (0.27, 0.07, tall), (x, 0, tall / 2), random.uniform(-0.03, 0.03)))
-    for i in range(9):
-        y = -0.15 - i * 0.3
-        tall = random.uniform(1.1, 2.4) * (1 - i * 0.05)
-        parts.append(block("side", "Planks", (0.07, 0.27, tall), (-2.72, y, tall / 2)))
-    for x in (-2.72, -0.1, 2.55):
-        parts.append(block("stud", "Planks", (0.16, 0.16, 2.8), (x, 0.08, 1.4)))
-    parts.append(block("beam", "Planks", (5.4, 0.14, 0.16), (-0.05, 0.08, 2.35)))
-    # A fallen sheet of the corrugated roof.
-    sheet = bmesh.new()
-    columns = 40
-    rows = [[sheet.verts.new((i / columns * 2.4, y, math.sin(i / columns * math.tau * 12) * 0.025))
-             for i in range(columns + 1)] for y in (0.0, 1.5)]
-    for i in range(columns):
-        sheet.faces.new((rows[0][i], rows[0][i + 1], rows[1][i + 1], rows[1][i]))
-    sheet.transform(Matrix.Translation((0.4, -1.5, 0.28)) @ Matrix.Rotation(math.radians(-9), 4, "Y"))
-    roof = new_object("sheet", sheet, "RoofMetal")
-    box_uv(roof)
-    parts.append(roof)
+        tall = roof_at(0) - 0.05 - random.uniform(0.0, 0.06)
+        turn = random.uniform(-0.02, 0.02)
+        if i in (10, 11, 12):
+            parts.append(block("back", "Planks", (0.27, 0.07, window_low), (x, 0, window_low / 2), turn))
+            parts.append(block("back", "Planks", (0.27, 0.07, tall - window_high),
+                               (x, 0, (tall + window_high) / 2), turn))
+        else:
+            parts.append(block("back", "Planks", (0.27, 0.07, tall), (x, 0, tall / 2), turn))
+    for z in (window_low, window_high):
+        parts.append(block("sill", "Wood", (0.98, 0.14, 0.07), (0.7, -0.01, z)))
+    for x in (0.25, 0.7, 1.15):
+        parts.append(block("mullion", "Wood", (0.05, 0.1, window_high - window_low),
+                           (x, 0, (window_low + window_high) / 2)))
+
+    # The left wall runs the whole depth, the right one only far enough to break the wind.
+    for x, planks in ((-2.72, 7), (2.55, 3)):
+        for i in range(planks):
+            depth = 0.15 + i * 0.3
+            tall = roof_at(depth) - 0.07 - random.uniform(0.0, 0.07)
+            parts.append(block("side", "Planks", (0.07, 0.27, tall), (x, -depth, tall / 2)))
+
+    # Frame: posts, two beams and the rafters that carry the iron.
+    for x, depth in ((-2.72, -0.08), (-0.1, -0.08), (2.55, -0.08), (-2.72, 2.1), (2.55, 2.1)):
+        tall = roof_at(depth) - 0.07
+        parts.append(block("post", "Wood", (0.14, 0.14, tall), (x, -depth, tall / 2)))
+    for depth in (-0.08, 2.1):
+        parts.append(block("beam", "Wood", (5.45, 0.13, 0.15), (-0.085, -depth, roof_at(depth) - 0.15)))
+    middle = (near + far) / 2
+    for x in (-2.72, -1.4, -0.1, 1.25, 2.55):
+        rafter = block("rafter", "Wood", (0.09, far - near - 0.1, 0.1), (0, 0, 0))
+        rafter.data.transform(Matrix.Translation((x, -middle, roof_at(middle) - 0.09))
+                              @ Matrix.Rotation(-math.atan(rise), 4, "X"))
+        parts.append(rafter)
+
+    # Five sheets, each lapped over the last; one has torn away toward the front.
+    width = (across[1] - across[0]) / 5
+    for i in range(5):
+        length = far - near + random.uniform(-0.06, 0.04)
+        if i == 3:
+            length -= 0.85
+        sheet = corrugated("roof", width + 0.05, length)
+        sheet.data.transform(Matrix.Translation((across[0] + i * width, -near, roof_at(near) + 0.014 * (i % 2)))
+                             @ Matrix.Rotation(-math.atan(rise), 4, "X"))
+        parts.append(sheet)
+    # The missing piece, propped against the outside of the left wall.
+    fallen = corrugated("fallen", 1.1, 1.5)
+    fallen.data.transform(Matrix.Translation((-3.07, -0.5, 0.0)) @ Matrix.Rotation(math.radians(-74), 4, "Y"))
+    parts.append(fallen)
+
+    # Floor boards, a hand's breadth above the turf.
+    for i in range(20):
+        x = -2.55 + i * 0.26
+        length = random.uniform(1.95, 2.2)
+        parts.append(block("floor", "Planks", (0.245, length, 0.06), (x, -0.03 - length / 2, 0.04), bevel=0.008))
+
+    # Workbench in the left corner with a shelf of tins and a few tools above it.
+    parts.append(block("bench", "Wood", (1.5, 0.58, 0.07), (-1.9, -0.36, 0.92)))
+    for x in (-2.55, -1.25):
+        for depth in (0.14, 0.58):
+            parts.append(block("leg", "Wood", (0.08, 0.08, 0.86), (x, -depth, 0.46)))
+    parts.append(block("shelf", "Wood", (1.5, 0.22, 0.04), (-1.9, -0.15, 1.62)))
+    x = -2.5
+    while x < -1.35:
+        radius = random.uniform(0.05, 0.085)
+        tin = ring_solid("tin", random.choice(("Metal", "RoofMetal")),
+                         [(radius, 0.0), (radius, random.uniform(0.12, 0.22))], 12, smooth=False)
+        tin.data.transform(Matrix.Translation((x + radius, -0.16, 1.64)))
+        parts.append(tin)
+        x += radius * 2 + random.uniform(0.03, 0.12)
+    for x, low in ((-2.4, 1.1), (-2.15, 1.18), (-1.8, 1.05), (-1.5, 1.14)):
+        parts.append(rod("handle", "Wood", (x, -0.07, low), (x, -0.07, 1.46), 0.016, 8))
+        parts.append(block("head", "Metal", (random.uniform(0.06, 0.14), 0.04, 0.06), (x, -0.07, low)))
     export("SM_Shed", [join("SM_Shed", parts)])
 
 

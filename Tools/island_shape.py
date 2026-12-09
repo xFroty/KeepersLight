@@ -8,6 +8,15 @@ import math
 SEA_LEVEL = 40.0
 GROUND = 100.0
 
+# The keeper's shed. Its roof is measured from this point: across in x, and "depth" from
+# the back wall out toward the generator (+y). The rain material keeps the inside dry.
+SHED = (250, -830)
+SHED_SINK = 4.0
+ROOF_ACROSS = (-290.0, 275.0)
+ROOF_DEPTH = (-25.0, 235.0)
+ROOF_BACK = 235.0
+ROOF_RISE = 0.157
+
 # (amplitude, lobes, phase)
 COAST = ((190.0, 3, 1.3), (130.0, 5, 0.4), (70.0, 11, 2.2))
 COAST_RADIUS = 4150.0

@@ -22,7 +22,7 @@ registry = unreal.AssetRegistryHelpers.get_asset_registry()
 
 LIGHTHOUSE = (900, 0)
 GENERATOR = (250, -520)
-SHED = (250, -830)
+SHED = shape.SHED
 LAMPS = [(-900, 900), (-1500, -800), (400, 1800)]
 START = (-700, 0)
 PICKUPS = {
@@ -154,16 +154,19 @@ def dressing(level):
     ground = shape.height
 
     shed = library.load_asset(ART + "/Meshes/SM_Shed")
-    level.mesh(shed, (SHED[0], SHED[1], ground(*SHED) - 4))
+    level.mesh(shed, (SHED[0], SHED[1], ground(*SHED) - shape.SHED_SINK))
+    # A cold lantern on the workbench.
+    for part in parts_of("Lantern_01"):
+        level.mesh(part, (SHED[0] - 160, SHED[1] + 40, ground(*SHED) + 91), yaw=75, collide=False)
 
     level.rest(scan("Barrel_01"), 470, -770, yaw=20, sink=0.02)
     level.rest(scan("barrel_03"), 540, -720, yaw=140, sink=0.02)
-    level.rest(scan("barrel_03"), 20, -795, yaw=60, sink=0.02)
+    level.rest(scan("barrel_03"), 575, -815, yaw=60, sink=0.02)
     for part in parts_of("wooden_crate_01"):
         level.mesh(part, (400, -775, ground(400, -775)), yaw=12)
     for part in parts_of("wooden_crate_02"):
         level.mesh(part, (590, -610, ground(590, -610) - 2), yaw=104)
-    level.mesh(scan("old_tyre"), (-5, -775, ground(0, -775) + 27), yaw=80, roll=8)
+    level.mesh(scan("old_tyre"), (-40, -575, ground(-40, -575) + 27), yaw=80, roll=8)
     # The set the harbour calls on, on top of the first crate.
     for part in parts_of("vintage_radio_transceiver"):
         level.mesh(part, (400, -775, ground(400, -775) + 34), yaw=12, collide=False)
@@ -287,6 +290,10 @@ def vegetation(level, rng):
             if shape.noise(x / 420.0 + spread, y / 420.0 - spread) < threshold:
                 continue
             if math.hypot(x - LIGHTHOUSE[0], y - LIGHTHOUSE[1]) < 420 or math.hypot(x - 150, y + 640) < 400:
+                continue
+            # Nothing grows up through the shed floor.
+            across, depth = x - SHED[0], y - SHED[1]
+            if shape.ROOF_ACROSS[0] - 40 < across < shape.ROOF_ACROSS[1] + 40 and shape.ROOF_DEPTH[0] - 40 < depth < shape.ROOF_DEPTH[1] + 40:
                 continue
             if not clear_of(x, y, LAMPS, 170) or not clear_of(x, y, [p for g in PICKUPS.values() for p in g], 85):
                 continue
