@@ -1,0 +1,100 @@
+#include "World/KeeperAudio.h"
+
+#include "Components/AudioComponent.h"
+#include "Components/SceneComponent.h"
+#include "GameFramework/Actor.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
+
+namespace
+{
+	/** Quiet enough to count as off; a loop below this is stopped so it costs nothing. */
+	constexpr float Silent = 0.01f;
+
+	USoundAttenuation* Falloff(float Reach)
+	{
+		static TMap<int32, TWeakObjectPtr<USoundAttenuation>> Made;
+		TWeakObjectPtr<USoundAttenuation>& Entry = Made.FindOrAdd(FMath::RoundToInt(Reach));
+		if (!Entry.IsValid())
+		{
+			USoundAttenuation* Attenuation = NewObject<USoundAttenuation>();
+			Attenuation->Attenuation.bAttenuate = true;
+			Attenuation->Attenuation.bSpatialize = true;
+			Attenuation->Attenuation.AttenuationShapeExtents = FVector(Reach * 0.08f);
+			Attenuation->Attenuation.FalloffDistance = Reach;
+			Attenuation->Attenuation.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
+			Attenuation->AddToRoot();
+			Entry = Attenuation;
+		}
+		return Entry.Get();
+	}
+}
+
+USoundBase* KeeperAudio::Find(const TCHAR* Name)
+{
+	return LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/KeepersLight/Audio/%s.%s"), Name, Name),
+		nullptr, LOAD_NoWarn | LOAD_Quiet);
+}
+
+void KeeperAudio::Play(const UObject* Context, const TCHAR* Name, float Volume, float Pitch)
+{
+	if (USoundBase* Sound = Find(Name))
+	{
+		UGameplayStatics::PlaySound2D(Context, Sound, Volume, Pitch);
+	}
+}
+
+void KeeperAudio::PlayAt(const UObject* Context, const TCHAR* Name, const FVector& Location,
+	float Volume, float Pitch, float Reach)
+{
+	if (USoundBase* Sound = Find(Name))
+	{
+		UGameplayStatics::PlaySoundAtLocation(Context, Sound, Location, Volume, Pitch, 0.f, Falloff(Reach));
+	}
+}
+
+UAudioComponent* KeeperAudio::Loop(USceneComponent* Parent, const TCHAR* Name, float Reach)
+{
+	USoundBase* Sound = Find(Name);
+	if (!Sound || !Parent || !Parent->GetOwner())
+	{
+		return nullptr;
+	}
+	UAudioComponent* Component = NewObject<UAudioComponent>(Parent->GetOwner());
+	Component->SetupAttachment(Parent);
+	Component->SetSound(Sound);
+	Component->bAutoActivate = false;
+	Component->bAutoDestroy = false;
+	Component->SetVolumeMultiplier(Silent);
+	if (Reach > 0.f)
+	{
+		Component->AttenuationSettings = Falloff(Reach);
+	}
+	else
+	{
+		Component->bAllowSpatialization = false;
+	}
+	Component->RegisterComponent();
+	return Component;
+}
+
+void KeeperAudio::Drive(UAudioComponent* Loop, float Volume, float DeltaSeconds, float Speed)
+{
+	if (!Loop)
+	{
+		return;
+	}
+	const float Current = Loop->IsPlaying() ? Loop->VolumeMultiplier : 0.f;
+	const float Next = FMath::FInterpTo(Current, Volume, DeltaSeconds, Speed);
+	if (Next <= Silent && Volume <= Silent)
+	{
+		Loop->Stop();
+		return;
+	}
+	Loop->SetVolumeMultiplier(FMath::Max(Next, Silent));
+	if (!Loop->IsPlaying())
+	{
+		Loop->Play();
+	}
+}
