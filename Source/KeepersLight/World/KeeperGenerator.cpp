@@ -8,6 +8,7 @@
 #include "Player/KeeperCharacter.h"
 #include "UObject/ConstructorHelpers.h"
 #include "World/KeeperArt.h"
+#include "World/KeeperAudio.h"
 #include "World/KeeperLightSource.h"
 
 namespace
@@ -61,16 +62,12 @@ AKeeperGenerator::AKeeperGenerator()
 void AKeeperGenerator::BeginPlay()
 {
 	Super::BeginPlay();
+	Engine = KeeperAudio::Loop(RootComponent, TEXT("gen_loop"), 3500.f);
 	for (UStaticMeshComponent* Face : LampFaces)
 	{
 		LampMaterials.Add(Face->CreateAndSetMaterialInstanceDynamic(0));
 	}
 	Refresh();
-}
-
-bool AKeeperGenerator::IsRunning() const
-{
-	return bRepaired && Fuel > 0.f;
 }
 
 void AKeeperGenerator::Tick(float DeltaSeconds)
@@ -86,27 +83,67 @@ void AKeeperGenerator::Tick(float DeltaSeconds)
 	// It shudders while it runs.
 	const float Shake = IsRunning() ? FMath::Sin(GetWorld()->GetTimeSeconds() * 71.f) * 0.4f : 0.f;
 	Motor->SetRelativeLocation(FVector(Shake * 0.5f, 0.f, FMath::Abs(Shake)));
+	KeeperAudio::Drive(Engine, IsRunning() ? 0.9f : 0.f, DeltaSeconds, 6.f);
 	Refresh();
 }
 
 void AKeeperGenerator::Refresh()
 {
-	Zone->bLit = IsRunning();
-	Floodlight->SetVisibility(IsRunning());
+	Zone->bLit = IsPowering();
+	Floodlight->SetVisibility(IsPowering());
 	for (UMaterialInstanceDynamic* Material : LampMaterials)
 	{
-		Material->SetScalarParameterValue(TEXT("Glow"), IsRunning() ? 25.f : 0.f);
+		Material->SetScalarParameterValue(TEXT("Glow"), IsPowering() ? 25.f : 0.f);
 	}
+}
+
+void AKeeperGenerator::Stall()
+{
+	bStalled = true;
+	KeeperAudio::PlayAt(this, TEXT("repair"), GetActorLocation(), 1.f, 0.55f, 4000.f);
+	Refresh();
+}
+
+void AKeeperGenerator::TripBreaker()
+{
+	bTripped = true;
+	KeeperAudio::PlayAt(this, TEXT("click"), GetActorLocation(), 1.f, 0.6f, 4000.f);
+	Refresh();
+}
+
+void AKeeperGenerator::ResetBreaker()
+{
+	bTripped = false;
+	Refresh();
 }
 
 FString AKeeperGenerator::GetPrompt(const AKeeperCharacter& Player) const
 {
 	if (!bRepaired)
 	{
-		return FString::Printf(TEXT("[E] Repair generator (%d/%d scrap)"),
-			Player.GetResource(EKeeperResource::Scrap), RepairScrap);
+		const int32 Scrap = Player.GetResource(EKeeperResource::Scrap);
+		return Scrap >= RepairScrap
+			? TEXT("Hold [E] to repair the generator")
+			: FString::Printf(TEXT("Broken generator: needs %d scrap (you have %d)"), RepairScrap, Scrap);
 	}
-	return FString::Printf(TEXT("[E] Add fuel    tank %d%%"), FMath::CeilToInt(Fuel));
+	if (bStalled)
+	{
+		return TEXT("Hold [E] to crank the generator");
+	}
+	if (Player.GetResource(EKeeperResource::Fuel) == 0)
+	{
+		return FString::Printf(TEXT("Generator tank %d%%: find fuel"), FMath::CeilToInt(Fuel));
+	}
+	return FString::Printf(TEXT("[E] Pour in fuel  (tank %d%%)"), FMath::CeilToInt(Fuel));
+}
+
+float AKeeperGenerator::GetHoldSeconds(const AKeeperCharacter& Player) const
+{
+	if (!bRepaired)
+	{
+		return Player.GetResource(EKeeperResource::Scrap) >= RepairScrap ? 3.f : 0.f;
+	}
+	return bStalled ? 2.5f : 0.f;
 }
 
 void AKeeperGenerator::Interact(AKeeperCharacter& Player)
@@ -114,10 +151,20 @@ void AKeeperGenerator::Interact(AKeeperCharacter& Player)
 	if (!bRepaired)
 	{
 		bRepaired = Player.SpendResource(EKeeperResource::Scrap, RepairScrap);
+		if (bRepaired)
+		{
+			KeeperAudio::PlayAt(this, TEXT("repair"), GetActorLocation());
+		}
+	}
+	else if (bStalled)
+	{
+		bStalled = false;
+		KeeperAudio::PlayAt(this, TEXT("repair"), GetActorLocation(), 1.f, 1.2f);
 	}
 	else if (Fuel < FuelCapacity && Player.SpendResource(EKeeperResource::Fuel, 1))
 	{
 		Fuel = FMath::Min(FuelCapacity, Fuel + FuelPerCan);
+		KeeperAudio::PlayAt(this, TEXT("pour"), GetActorLocation());
 	}
 	Refresh();
 }

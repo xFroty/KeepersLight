@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Game/KeeperGameState.h"
 #include "World/KeeperArt.h"
+#include "World/KeeperAudio.h"
 
 namespace
 {
@@ -112,6 +113,7 @@ void AKeeperPickup::Interact(AKeeperCharacter& Player)
 	if (IsAvailable())
 	{
 		Player.AddResource(Resource, Amount);
+		KeeperAudio::Play(this, TEXT("take"), 0.8f, FMath::FRandRange(0.92f, 1.08f));
 		SetAvailable(false);
 	}
 }

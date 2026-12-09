@@ -21,5 +21,8 @@ public:
 	/** Text shown while the player looks at it. Empty hides it. */
 	virtual FString GetPrompt(const AKeeperCharacter& Player) const = 0;
 
+	/** How long the key has to be held. Zero acts at once. */
+	virtual float GetHoldSeconds(const AKeeperCharacter& Player) const { return 0.f; }
+
 	virtual void Interact(AKeeperCharacter& Player) = 0;
 };

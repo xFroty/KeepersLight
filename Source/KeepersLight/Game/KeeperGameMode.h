@@ -3,11 +3,14 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Rules/KeeperClock.h"
+#include "Rules/KeeperNight.h"
 #include "KeeperGameMode.generated.h"
 
 class AKeeperCreature;
+class AKeeperGenerator;
+class AKeeperShip;
 
-/** Sets up the run and sends creatures out of the sea each night. */
+/** Runs the story of a night: what comes out of the sea, what the storm breaks and what the radio says. */
 UCLASS()
 class AKeeperGameMode : public AGameModeBase
 {
@@ -17,8 +20,17 @@ public:
 	AKeeperGameMode();
 
 	virtual void StartPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 
 	const TArray<TObjectPtr<AKeeperCreature>>& GetCreatures() const { return Creatures; }
+
+	AKeeperShip* GetShip() const { return Ship; }
+
+	/** Does one piece of storm damage now. */
+	void Strike(EKeeperStormEvent Event);
+
+	/** Tests turn the scripted storm damage off so it does not get in their way. */
+	bool bStormDamage = true;
 
 	/** Distance from the island's centre at which creatures come ashore. */
 	UPROPERTY(EditAnywhere, Category = "Night")
@@ -26,9 +38,19 @@ public:
 
 private:
 	void HandlePhase(EKeeperPhase Phase);
-	void SpawnCreatures(int32 Count);
-	void RemoveCreatures();
+	void SpawnCreature();
+	/** Puts the Marigold on the horizon, due abreast of the island at dawn. */
+	void SendShip();
 
 	UPROPERTY()
 	TArray<TObjectPtr<AKeeperCreature>> Creatures;
+
+	UPROPERTY()
+	TObjectPtr<AKeeperShip> Ship;
+
+	TWeakObjectPtr<AKeeperGenerator> Generator;
+	TArray<FKeeperStormBeat> Beats;
+	int32 NextBeat = 0;
+	int32 ToSpawn = 0;
+	float SpawnIn = 0.f;
 };

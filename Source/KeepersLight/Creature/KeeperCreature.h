@@ -25,12 +25,20 @@ public:
 
 	EKeeperCreatureMood GetMood() const { return Mood; }
 
+	/** Later nights bring faster ones. */
+	void SetNight(int32 Night);
+
+	/** Back into the sea and gone: dawn, or the run is over. */
+	void Retreat();
+
 private:
 	/** The closest direction to Goal that is neither blocked nor, when asked, lit. */
 	FVector Steer(const FVector& Goal, const AActor* Prey, const UKeeperLightSubsystem& Lights, bool bAvoidLight);
 
 	/** Picks the clip that fits what it is doing. */
 	void Animate();
+	/** Groans now and then so it can be heard before it is seen. */
+	void Voice(float DeltaSeconds);
 
 	UPROPERTY()
 	TObjectPtr<UAnimSequence> IdleClip;
@@ -45,10 +53,16 @@ private:
 	TObjectPtr<UAnimSequence> Playing;
 
 	EKeeperCreatureMood Mood = EKeeperCreatureMood::Hunt;
+	float HuntSpeed = 300.f;
 	float AttackCooldown = 0.f;
 	/** Time left in the swing, and until the claws land. */
 	float SwingTime = 0.f;
 	float StrikeIn = 0.f;
 	/** Which way round obstacles and light this one goes first. */
 	float CircleSide = 1.f;
+	/** Time left climbing out of the surf. */
+	float Rising = 0.f;
+	float NextGroan = 2.f;
+	float HissCooldown = 0.f;
+	bool bRetreating = false;
 };

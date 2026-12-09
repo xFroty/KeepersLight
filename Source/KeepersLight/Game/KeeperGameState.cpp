@@ -3,6 +3,7 @@
 #include "KeepersLight.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Rules/KeeperNight.h"
 
 AKeeperGameState::AKeeperGameState()
 {
@@ -18,19 +19,48 @@ void AKeeperGameState::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("KeeperNight="), Clock.NightLength);
 }
 
+void AKeeperGameState::StartRun()
+{
+	if (!bStarted)
+	{
+		bStarted = true;
+		UE_LOG(LogKeepersLight, Log, TEXT("Run started"));
+		OnPhaseChanged.Broadcast(Clock.Phase);
+	}
+}
+
 void AKeeperGameState::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	SpeechLeft -= DeltaSeconds;
 	AdvanceClock(DeltaSeconds);
 }
 
-void AKeeperGameState::Lose()
+void AKeeperGameState::Lose(EKeeperLoss Reason)
 {
 	if (IsPlaying())
 	{
 		Outcome = EKeeperOutcome::Lost;
-		UE_LOG(LogKeepersLight, Log, TEXT("Run lost on day %d"), Clock.DayNumber);
+		Loss = Reason;
+		UE_LOG(LogKeepersLight, Log, TEXT("Run lost on day %d: %s"), Clock.DayNumber,
+			Reason == EKeeperLoss::Wreck ? TEXT("the ship struck") : TEXT("the keeper was taken"));
 	}
+}
+
+void AKeeperGameState::AddDarkness(float Seconds)
+{
+	Darkness += Seconds;
+	if (Darkness > KeeperNightRules::DarkAllowance)
+	{
+		Lose(EKeeperLoss::Wreck);
+	}
+}
+
+void AKeeperGameState::Say(const FString& InSpeaker, const FString& Text, float Seconds)
+{
+	Speaker = InSpeaker;
+	Speech = Text;
+	SpeechLeft = Seconds;
 }
 
 void AKeeperGameState::SkipPhase()
@@ -45,6 +75,7 @@ void AKeeperGameState::AdvanceClock(float Seconds)
 		return;
 	}
 
+	Darkness = 0.f;
 	if (Clock.bSurvived)
 	{
 		Outcome = EKeeperOutcome::Won;

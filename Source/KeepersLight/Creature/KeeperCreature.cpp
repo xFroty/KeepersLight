@@ -8,12 +8,20 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/KeeperCharacter.h"
+#include "Rules/KeeperNight.h"
 #include "UObject/ConstructorHelpers.h"
+#include "World/KeeperAudio.h"
 #include "World/KeeperLightSource.h"
 
 namespace
 {
-	constexpr float HuntSpeed = 330.f;
+	/** Close enough to rush, and by how much faster. */
+	constexpr float LungeRange = 420.f;
+	constexpr float LungeBoost = 1.4f;
+	constexpr float RiseSeconds = 2.5f;
+	constexpr float RiseDepth = 190.f;
+	constexpr float RetreatSeconds = 9.f;
+	constexpr float MeshHeight = -102.f;
 	constexpr float StalkSpeed = 220.f;
 	constexpr float FleeSpeed = 520.f;
 	constexpr float AttackRange = 150.f;
@@ -54,7 +62,7 @@ AKeeperCreature::AKeeperCreature()
 
 	// The model stands on its origin and is a little taller than a man.
 	GetMesh()->SetSkeletalMeshAsset(Figure.Object);
-	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -102.f));
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, MeshHeight));
 	GetMesh()->SetRelativeScale3D(FVector(1.08f));
 	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
@@ -63,6 +71,36 @@ void AKeeperCreature::BeginPlay()
 {
 	Super::BeginPlay();
 	CircleSide = FMath::RandBool() ? 1.f : -1.f;
+	Rising = RiseSeconds;
+	KeeperAudio::PlayAt(this, TEXT("creature_idle_3"), GetActorLocation(), 1.f, 0.8f, 7000.f);
+}
+
+void AKeeperCreature::SetNight(int32 Night)
+{
+	HuntSpeed = KeeperNightRules::HuntSpeed(Night);
+}
+
+void AKeeperCreature::Retreat()
+{
+	if (!bRetreating)
+	{
+		bRetreating = true;
+		StrikeIn = 0.f;
+		SetLifeSpan(RetreatSeconds);
+		KeeperAudio::PlayAt(this, TEXT("creature_flee"), GetActorLocation(), 0.9f, 0.85f, 5000.f);
+	}
+}
+
+void AKeeperCreature::Voice(float DeltaSeconds)
+{
+	HissCooldown -= DeltaSeconds;
+	NextGroan -= DeltaSeconds;
+	if (NextGroan <= 0.f)
+	{
+		NextGroan = FMath::FRandRange(4.f, 9.f);
+		const FString Name = FString::Printf(TEXT("creature_idle_%d"), FMath::RandRange(1, 3));
+		KeeperAudio::PlayAt(this, *Name, GetActorLocation(), 0.9f, FMath::FRandRange(0.88f, 1.1f), 3200.f);
+	}
 }
 
 void AKeeperCreature::Tick(float DeltaSeconds)
@@ -71,6 +109,26 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 	AttackCooldown = FMath::Max(0.f, AttackCooldown - DeltaSeconds);
 	SwingTime = FMath::Max(0.f, SwingTime - DeltaSeconds);
 	Animate();
+	Voice(DeltaSeconds);
+
+	if (Rising > 0.f)
+	{
+		// It comes up out of the surf before it can do anything.
+		Rising = FMath::Max(0.f, Rising - DeltaSeconds);
+		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, MeshHeight - RiseDepth * Rising / RiseSeconds));
+		return;
+	}
+
+	if (bRetreating)
+	{
+		GetCharacterMovement()->MaxWalkSpeed = FleeSpeed;
+		AddMovementInput(GetActorLocation().GetSafeNormal2D(), 1.f);
+		if (GetActorLocation().Z < SeaDepth)
+		{
+			Destroy();
+		}
+		return;
+	}
 
 	AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
@@ -91,8 +149,15 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 	const FVector ToPlayer = Player->GetActorLocation() - Here;
 	const FVector Direction = ToPlayer.GetSafeNormal2D();
 
+	const EKeeperCreatureMood Before = Mood;
 	Mood = KeeperCreatureRules::Decide(Lights->IsLit(Here), Lights->IsLit(Player->GetActorLocation()),
 		ToPlayer.Size2D(), AttackRange);
+
+	if (Mood == EKeeperCreatureMood::Flee && Before != EKeeperCreatureMood::Flee && HissCooldown <= 0.f)
+	{
+		HissCooldown = 2.5f;
+		KeeperAudio::PlayAt(this, TEXT("creature_flee"), Here, 1.f, FMath::FRandRange(0.95f, 1.1f), 3500.f);
+	}
 
 	FVector Wish = FVector::ZeroVector;
 	float Speed = HuntSpeed;
@@ -116,6 +181,10 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 
 	case EKeeperCreatureMood::Hunt:
 		Wish = Steer(Direction, Player, *Lights, true);
+		if (ToPlayer.Size2D() < LungeRange)
+		{
+			Speed *= LungeBoost;
+		}
 		break;
 
 	case EKeeperCreatureMood::Attack:
@@ -126,6 +195,7 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 			SwingTime = SwingLength;
 			StrikeIn = WindUp;
 			Playing = nullptr;
+			KeeperAudio::PlayAt(this, TEXT("creature_attack"), Here, 1.f, FMath::FRandRange(0.95f, 1.08f), 2500.f);
 		}
 		break;
 	}

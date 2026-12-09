@@ -5,6 +5,7 @@
 #include "Game/KeeperGameState.h"
 #include "Player/KeeperCharacter.h"
 #include "World/KeeperArt.h"
+#include "World/KeeperAudio.h"
 #include "World/KeeperLightSource.h"
 
 namespace
@@ -40,6 +41,7 @@ AKeeperLamp::AKeeperLamp()
 void AKeeperLamp::BeginPlay()
 {
 	Super::BeginPlay();
+	Crackle = KeeperAudio::Loop(RootComponent, TEXT("fire_loop"), 1800.f);
 	Refresh();
 }
 
@@ -50,7 +52,9 @@ void AKeeperLamp::Tick(float DeltaSeconds)
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
 	if (State && State->IsPlaying() && State->IsNight() && IsBurning())
 	{
-		BurnSeconds = FMath::Max(0.f, BurnSeconds - DeltaSeconds);
+		// Wind and rain strip a fire faster every night.
+		const float Hunger = 1.f + 0.18f * (State->GetClock().DayNumber - 1);
+		BurnSeconds = FMath::Max(0.f, BurnSeconds - DeltaSeconds * Hunger);
 	}
 
 	if (IsBurning())
@@ -61,6 +65,7 @@ void AKeeperLamp::Tick(float DeltaSeconds)
 		const float Size = FMath::Lerp(0.55f, 1.15f, FMath::Min(1.f, BurnSeconds / 60.f));
 		Fire->SetRelativeScale3D(FVector(Size, Size, Size * (1.f + 0.08f * FMath::PerlinNoise1D(Time * 9.f))));
 	}
+	KeeperAudio::Drive(Crackle, IsBurning() ? 0.8f : 0.f, DeltaSeconds);
 	Refresh();
 }
 
@@ -73,17 +78,20 @@ void AKeeperLamp::Refresh()
 
 FString AKeeperLamp::GetPrompt(const AKeeperCharacter& Player) const
 {
-	if (!IsBurning())
+	if (Player.GetResource(EKeeperResource::Wood) == 0)
 	{
-		return FString::Printf(TEXT("[E] Light fire (%d wood)"), Player.GetResource(EKeeperResource::Wood));
+		return IsBurning() ? FString::Printf(TEXT("Fire: %d s left"), FMath::CeilToInt(BurnSeconds))
+			: FString(TEXT("A cold barrel: find wood"));
 	}
-	return FString::Printf(TEXT("[E] Add wood    %d s left"), FMath::CeilToInt(BurnSeconds));
+	return IsBurning() ? FString::Printf(TEXT("[E] Feed the fire  (%d s left)"), FMath::CeilToInt(BurnSeconds))
+		: FString(TEXT("[E] Light the fire"));
 }
 
 void AKeeperLamp::Interact(AKeeperCharacter& Player)
 {
 	if (BurnSeconds < MaxSeconds && Player.SpendResource(EKeeperResource::Wood, 1))
 	{
+		KeeperAudio::PlayAt(this, IsBurning() ? TEXT("take") : TEXT("ignite"), GetActorLocation());
 		BurnSeconds = FMath::Min(MaxSeconds, BurnSeconds + SecondsPerLog);
 	}
 	Refresh();

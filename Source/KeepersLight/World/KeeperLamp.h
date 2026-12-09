@@ -5,6 +5,7 @@
 #include "World/KeeperInteractable.h"
 #include "KeeperLamp.generated.h"
 
+class UAudioComponent;
 class UKeeperLightSource;
 class UPointLightComponent;
 class UStaticMeshComponent;
@@ -37,6 +38,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UKeeperLightSource> Zone;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> Crackle;
 
 	float BurnSeconds = 0.f;
 };
