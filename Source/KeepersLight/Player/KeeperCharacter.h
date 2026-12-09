@@ -11,7 +11,7 @@ class UKeeperLightSource;
 class USpotLightComponent;
 struct FInputActionValue;
 
-UENUM()
+UENUM(BlueprintType)
 enum class EKeeperResource : uint8
 {
 	Wood,

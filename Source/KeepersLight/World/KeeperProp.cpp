@@ -13,10 +13,13 @@ UStaticMeshComponent* KeeperProp::Add(AActor* Owner, FName Name, EShape Shape, c
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
 
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Surface(TEXT("/Game/KeepersLight/Materials/M_Surface.M_Surface"));
+
 	UStaticMesh* Meshes[] = { Cube.Object, Cylinder.Object, Sphere.Object, Cone.Object };
 
 	UStaticMeshComponent* Mesh = Owner->CreateDefaultSubobject<UStaticMeshComponent>(Name);
 	Mesh->SetStaticMesh(Meshes[static_cast<int32>(Shape)]);
+	Mesh->SetMaterial(0, Surface.Object);
 	Mesh->SetupAttachment(Owner->GetRootComponent());
 	Mesh->SetRelativeLocation(Offset);
 	// Every basic shape is one metre across.

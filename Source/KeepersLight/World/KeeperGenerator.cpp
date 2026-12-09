@@ -26,7 +26,7 @@ AKeeperGenerator::AKeeperGenerator()
 	Floodlight->SetupAttachment(RootComponent);
 	Floodlight->SetRelativeLocation(FVector(0.f, 90.f, 400.f));
 	Floodlight->IntensityUnits = ELightUnits::Candelas;
-	Floodlight->Intensity = 260.f;
+	Floodlight->Intensity = 130.f;
 	Floodlight->AttenuationRadius = 2200.f;
 	Floodlight->LightColor = FColor(255, 224, 180);
 

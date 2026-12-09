@@ -45,11 +45,11 @@ private:
 	TObjectPtr<UPostProcessComponent> Exposure;
 
 	UPROPERTY(EditAnywhere, Category = "Sky")
-	float ExposureValue = 1.2f;
+	float ExposureValue = 0.8f;
 
 	UPROPERTY(EditAnywhere, Category = "Sky")
 	float SunLux = 6.f;
 
 	UPROPERTY(EditAnywhere, Category = "Sky")
-	float MoonLux = 0.12f;
+	float MoonLux = 0.2f;
 };

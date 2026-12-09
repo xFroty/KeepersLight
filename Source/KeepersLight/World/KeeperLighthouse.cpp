@@ -43,7 +43,7 @@ AKeeperLighthouse::AKeeperLighthouse()
 	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glow"));
 	Glow->SetupAttachment(Lantern);
 	Glow->IntensityUnits = ELightUnits::Candelas;
-	Glow->Intensity = 150.f;
+	Glow->Intensity = 60.f;
 	Glow->AttenuationRadius = 900.f;
 	Glow->LightColor = FColor(255, 232, 190);
 }
