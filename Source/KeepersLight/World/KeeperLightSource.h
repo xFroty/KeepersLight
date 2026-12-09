@@ -41,7 +41,10 @@ public:
 	void Add(UKeeperLightSource* Source) { Sources.AddUnique(Source); }
 	void Remove(UKeeperLightSource* Source) { Sources.Remove(Source); }
 
-	bool IsLit(const FVector& Point) const;
+	bool IsLit(const FVector& Point) const { return FindCovering(Point) != nullptr; }
+
+	/** One of the lights reaching this spot, or null in the dark. */
+	const UKeeperLightSource* FindCovering(const FVector& Point) const;
 
 private:
 	UPROPERTY()

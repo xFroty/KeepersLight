@@ -5,6 +5,7 @@
 #include "Rules/KeeperCreatureRules.h"
 #include "KeeperCreature.generated.h"
 
+class UKeeperLightSubsystem;
 class UStaticMeshComponent;
 
 /**
@@ -25,6 +26,9 @@ public:
 	EKeeperCreatureMood GetMood() const { return Mood; }
 
 private:
+	/** The closest direction to Goal that is neither blocked nor, when asked, lit. */
+	FVector Steer(const FVector& Goal, const AActor* Prey, const UKeeperLightSubsystem& Lights, bool bAvoidLight);
+
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Body;
 
@@ -33,6 +37,6 @@ private:
 
 	EKeeperCreatureMood Mood = EKeeperCreatureMood::Hunt;
 	float AttackCooldown = 0.f;
-	/** Which way round the light this one circles. */
+	/** Which way round obstacles and light this one goes first. */
 	float CircleSide = 1.f;
 };

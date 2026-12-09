@@ -19,6 +19,9 @@ namespace
 	constexpr float AttackInterval = 1.4f;
 	/** How far ahead it looks for the edge of a light. */
 	constexpr float LightProbe = 130.f;
+	constexpr float ObstacleProbe = 150.f;
+	constexpr float SeaDepth = -60.f;
+	constexpr float ShoreRadius = 3600.f;
 }
 
 AKeeperCreature::AKeeperCreature()
@@ -62,6 +65,13 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 
 	const UKeeperLightSubsystem* Lights = GetWorld()->GetSubsystem<UKeeperLightSubsystem>();
 	const FVector Here = GetActorLocation();
+	// Fleeing can carry it off the shore; it wades back in rather than falling forever.
+	if (Here.Z < SeaDepth)
+	{
+		SetActorLocation(Here.GetSafeNormal2D() * ShoreRadius + FVector(0.f, 0.f, 220.f));
+		GetCharacterMovement()->StopMovementImmediately();
+		return;
+	}
 	const FVector ToPlayer = Player->GetActorLocation() - Here;
 	const FVector Direction = ToPlayer.GetSafeNormal2D();
 
@@ -73,28 +83,23 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 	switch (Mood)
 	{
 	case EKeeperCreatureMood::Flee:
-		Wish = -Direction;
-		Speed = FleeSpeed;
-		break;
-
-	case EKeeperCreatureMood::Stalk:
 	{
-		Speed = StalkSpeed;
-		// Close in until the light starts, then walk around its edge.
-		const FVector Around = FVector::CrossProduct(FVector::UpVector, Direction) * CircleSide;
-		for (const FVector& Candidate : { Direction, Around, (Around - Direction).GetSafeNormal() })
-		{
-			if (!Lights->IsLit(Here + Candidate * LightProbe))
-			{
-				Wish = Candidate;
-				break;
-			}
-		}
+		// Straight out of whichever light caught it.
+		const UKeeperLightSource* Source = Lights->FindCovering(Here);
+		const FVector Out = Source ? (Here - Source->GetComponentLocation()).GetSafeNormal2D() : -Direction;
+		Wish = Steer(Out, Player, *Lights, false);
+		Speed = FleeSpeed;
 		break;
 	}
 
+	case EKeeperCreatureMood::Stalk:
+		// Heading for the keeper while refusing lit ground walks it round the edge.
+		Wish = Steer(Direction, Player, *Lights, true);
+		Speed = StalkSpeed;
+		break;
+
 	case EKeeperCreatureMood::Hunt:
-		Wish = Direction;
+		Wish = Steer(Direction, Player, *Lights, true);
 		break;
 
 	case EKeeperCreatureMood::Attack:
@@ -111,4 +116,34 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 	{
 		AddMovementInput(Wish, 1.f);
 	}
+}
+
+FVector AKeeperCreature::Steer(const FVector& Goal, const AActor* Prey, const UKeeperLightSubsystem& Lights, bool bAvoidLight)
+{
+	const FVector Here = GetActorLocation();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(KeeperSteer), false, this);
+	Params.AddIgnoredActor(Prey);
+	// Shorter than the body so the sweep does not catch the ground.
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(42.f, 60.f);
+
+	for (const float Turn : { 0.f, 35.f, 70.f, 105.f, -35.f, -70.f, -105.f, 140.f, -140.f })
+	{
+		const FVector Candidate = Goal.RotateAngleAxis(Turn * CircleSide, FVector::UpVector);
+		if (bAvoidLight && Lights.IsLit(Here + Candidate * LightProbe))
+		{
+			continue;
+		}
+		FHitResult Hit;
+		if (GetWorld()->SweepSingleByChannel(Hit, Here, Here + Candidate * ObstacleProbe, FQuat::Identity, ECC_Pawn, Shape, Params))
+		{
+			continue;
+		}
+		// Having had to turn the other way, keep to that side so it does not dither.
+		if (Turn < 0.f)
+		{
+			CircleSide = -CircleSide;
+		}
+		return Candidate;
+	}
+	return FVector::ZeroVector;
 }
