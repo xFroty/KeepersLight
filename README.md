@@ -1,10 +1,19 @@
 # Keeper's Light
 
+![Keeper's Light](docs/screenshots/banner.jpg)
+
 A first-person survival game on a small lighthouse island. Three nights, one lamp, and something in the water that cannot bear the light.
 
 By day you scavenge wood, fuel and scrap and get the old generator running. By night the storm comes in, the drowned come ashore, and the great lamp has to keep turning: on the third night the *Marigold* passes the rocks with forty-one people aboard.
 
+| | |
+|---|---|
+| ![The generator yard by day](docs/screenshots/yard.jpg) | ![One of the drowned in the torch beam](docs/screenshots/creature.jpg) |
+| ![Barrel fires holding the dark back](docs/screenshots/fire.jpg) | ![The Marigold on the last night](docs/screenshots/ship.jpg) |
+
 **Status:** playable from start to finish. Unreal Engine 5.8, Windows.
+
+It uses Lumen and Nanite, so it wants a DirectX 12 graphics card. It is developed on an RTX 3070 Ti, where it runs well above 60 fps at 1080p; on weaker machines lower the graphics quality in the settings.
 
 ## How to play
 
@@ -64,6 +73,8 @@ powershell -File Tools\rebuild_art.ps1 -Engine "<path to UE_5.8>"
 It downloads the CC0 sources (about 300 MB, Python 3 needed), builds the original models with Blender 5.3, imports everything, builds the materials and regenerates the map. `Tools/island_shape.py` is the one place that defines the shape of the island.
 
 Sounds are synthesized by `python Tools/make_sounds.py Saved\ArtSource\sounds` (needs numpy) and imported with `Tools/import_audio.py`, run through the editor's `-ExecutePythonScript`.
+
+The icon, the start-up splash and the banner above come from a shot of the game: save the tour's `00_poster` picture as `docs/screenshots/poster.jpg` and run `python Tools/make_branding.py` (needs Pillow).
 
 ## Layout
 
