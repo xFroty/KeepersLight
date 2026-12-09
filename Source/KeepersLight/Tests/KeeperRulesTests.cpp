@@ -1,0 +1,57 @@
+#include "Misc/AutomationTest.h"
+#include "Rules/KeeperClock.h"
+#include "Rules/KeeperCreatureRules.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKeeperClockTest, "KeepersLight.Rules.Clock",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FKeeperClockTest::RunTest(const FString& Parameters)
+{
+	FKeeperClock Clock;
+	Clock.DayLength = 10.f;
+	Clock.NightLength = 5.f;
+	Clock.NightsToSurvive = 3;
+
+	TestFalse(TEXT("Time inside a phase changes nothing"), Clock.Advance(9.f));
+	TestTrue(TEXT("Day ends"), Clock.Advance(1.f));
+	TestTrue(TEXT("Night follows day"), Clock.Phase == EKeeperPhase::Night);
+	TestTrue(TEXT("Night ends"), Clock.Advance(5.f));
+	TestEqual(TEXT("Second day"), Clock.DayNumber, 2);
+
+	Clock.Advance(100.f);
+	TestTrue(TEXT("A long frame does not skip the night"), Clock.Phase == EKeeperPhase::Night);
+
+	Clock.Advance(5.f);
+	Clock.Advance(10.f);
+	TestFalse(TEXT("Not won before the last night ends"), Clock.bSurvived);
+	Clock.Advance(5.f);
+	TestTrue(TEXT("Won after the third night"), Clock.bSurvived);
+	TestFalse(TEXT("A finished run stops"), Clock.Advance(100.f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKeeperCreatureRulesTest, "KeepersLight.Rules.Creature",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FKeeperCreatureRulesTest::RunTest(const FString& Parameters)
+{
+	using namespace KeeperCreatureRules;
+
+	TestTrue(TEXT("Light drives it off even when close"), Decide(true, false, 50.f, 150.f) == EKeeperCreatureMood::Flee);
+	TestTrue(TEXT("A lit player is only stalked"), Decide(false, true, 50.f, 150.f) == EKeeperCreatureMood::Stalk);
+	TestTrue(TEXT("Hunts in the dark"), Decide(false, false, 500.f, 150.f) == EKeeperCreatureMood::Hunt);
+	TestTrue(TEXT("Attacks in reach"), Decide(false, false, 100.f, 150.f) == EKeeperCreatureMood::Attack);
+
+	const FVector Origin = FVector::ZeroVector;
+	const FVector Forward = FVector::ForwardVector;
+	TestTrue(TEXT("Lamp ignores height"), IsInLight(FVector(100, 0, 900), Origin, Forward, 200.f, 180.f));
+	TestFalse(TEXT("Lamp has a reach"), IsInLight(FVector(300, 0, 0), Origin, Forward, 200.f, 180.f));
+	TestTrue(TEXT("Cone lights what is ahead"), IsInLight(FVector(500, 50, 0), Origin, Forward, 1000.f, 25.f));
+	TestFalse(TEXT("Cone misses what is beside"), IsInLight(FVector(100, 400, 0), Origin, Forward, 1000.f, 25.f));
+	TestFalse(TEXT("Cone misses what is behind"), IsInLight(FVector(-500, 0, 0), Origin, Forward, 1000.f, 25.f));
+	return true;
+}
+
+#endif
