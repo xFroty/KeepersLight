@@ -1,16 +1,27 @@
 #include "World/KeeperSky.h"
 
+#include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Game/KeeperGameState.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "UObject/ConstructorHelpers.h"
+#include "World/KeeperArt.h"
 
 namespace
 {
 	/** Share of a phase spent fading from or into the other one. */
 	constexpr float Twilight = 0.12f;
+	constexpr float SoakSeconds = 15.f;
+	constexpr float DrySeconds = 120.f;
 }
 
 AKeeperSky::AKeeperSky()
@@ -27,12 +38,22 @@ AKeeperSky::AKeeperSky()
 	Moon = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Moon"));
 	Moon->SetupAttachment(RootComponent);
 	Moon->Mobility = EComponentMobility::Movable;
-	Moon->bAtmosphereSunLight = false;
+	Moon->bAtmosphereSunLight = true;
+	Moon->AtmosphereSunLightIndex = 1;
+	Moon->ForwardShadingPriority = -1;
 	Moon->LightColor = FColor(120, 150, 220);
 	Moon->SetRelativeRotation(FRotator(-35.f, 140.f, 0.f));
 
 	Atmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Atmosphere"));
 	Atmosphere->SetupAttachment(RootComponent);
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CloudMaterial(
+		TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
+	Clouds = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("Clouds"));
+	Clouds->SetupAttachment(RootComponent);
+	Clouds->Material = CloudMaterial.Object;
+	Clouds->LayerBottomAltitude = 2.5f;
+	Clouds->LayerHeight = 7.f;
 
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
 	SkyLight->SetupAttachment(RootComponent);
@@ -46,9 +67,18 @@ AKeeperSky::AKeeperSky()
 	Fog->bEnableVolumetricFog = true;
 	Fog->VolumetricFogDistance = 12000.f;
 
-	Exposure = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Exposure"));
-	Exposure->SetupAttachment(RootComponent);
-	Exposure->bUnbound = true;
+	Look = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Look"));
+	Look->SetupAttachment(RootComponent);
+	Look->bUnbound = true;
+
+	Rain = KeeperArt::AddEffect(this, TEXT("Rain"), KeeperArt::Mesh(TEXT("SM_Rain")));
+	Rain->SetMobility(EComponentMobility::Movable);
+	Rain->SetUsingAbsoluteLocation(true);
+	Rain->SetVisibility(false);
+
+	static ConstructorHelpers::FObjectFinder<UMaterialParameterCollection> WeatherValues(
+		TEXT("/Game/KeepersLight/Art/Materials/MPC_Weather.MPC_Weather"));
+	Weather = WeatherValues.Object;
 }
 
 void AKeeperSky::OnConstruction(const FTransform& Transform)
@@ -56,15 +86,24 @@ void AKeeperSky::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 
 	// A fixed exposure keeps the night dark instead of letting the eye adapt to it.
-	FPostProcessSettings& Settings = Exposure->Settings;
+	FPostProcessSettings& Settings = Look->Settings;
 	Settings.bOverride_AutoExposureMinBrightness = true;
 	Settings.bOverride_AutoExposureMaxBrightness = true;
 	Settings.AutoExposureMinBrightness = ExposureValue;
 	Settings.AutoExposureMaxBrightness = ExposureValue;
 	Settings.bOverride_MotionBlurAmount = true;
 	Settings.MotionBlurAmount = 0.1f;
+	Settings.bOverride_VignetteIntensity = true;
+	Settings.VignetteIntensity = 0.55f;
+	Settings.bOverride_BloomIntensity = true;
+	Settings.BloomIntensity = 0.9f;
+	Settings.bOverride_FilmGrainIntensity = true;
+	Settings.FilmGrainIntensity = 0.18f;
+	Settings.bOverride_ColorContrast = true;
+	Settings.ColorContrast = FVector4(1.06f, 1.06f, 1.06f, 1.f);
+	Settings.bOverride_ColorSaturation = true;
 
-	Apply(1.f, 0.5f);
+	Apply(1.f, 0.5f, 0.f);
 }
 
 void AKeeperSky::Tick(float DeltaSeconds)
@@ -92,17 +131,68 @@ void AKeeperSky::Tick(float DeltaSeconds)
 		DayAmount = FMath::Min(Dawn, Dusk);
 	}
 
-	Apply(DayAmount, Clock.Phase == EKeeperPhase::Day ? Alpha : 1.f);
+	const float Flash = UpdateLightning(Clock, DayAmount, DeltaSeconds);
+	UpdateWeather(Clock, DayAmount, DeltaSeconds);
+	Apply(DayAmount, Clock.Phase == EKeeperPhase::Day ? Alpha : 1.f, Flash);
 }
 
-void AKeeperSky::Apply(float DayAmount, float SunProgress)
+void AKeeperSky::UpdateWeather(const FKeeperClock& Clock, float DayAmount, float DeltaSeconds)
+{
+	const float Night = 1.f - DayAmount;
+	const int32 Worse = FMath::Clamp(Clock.DayNumber - 1, 0, 2);
+	const float RainAmount = Night * (0.55f + 0.22f * Worse);
+	const float Storm = Night * 0.5f * Worse;
+
+	Wetness = FMath::Clamp(Wetness + DeltaSeconds * (RainAmount > 0.15f ? 1.f / SoakSeconds : -1.f / DrySeconds), 0.f, 1.f);
+
+	UKismetMaterialLibrary::SetScalarParameterValue(this, Weather, TEXT("Rain"), RainAmount);
+	UKismetMaterialLibrary::SetScalarParameterValue(this, Weather, TEXT("Storm"), Storm);
+	UKismetMaterialLibrary::SetScalarParameterValue(this, Weather, TEXT("Wetness"), Wetness);
+
+	// The rain is a box of streaks that travels with the keeper's eyes.
+	Rain->SetVisibility(RainAmount > 0.02f);
+	if (const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0))
+	{
+		Rain->SetWorldLocation(Camera->GetCameraLocation() + FVector(0.f, 0.f, 200.f));
+	}
+}
+
+float AKeeperSky::UpdateLightning(const FKeeperClock& Clock, float DayAmount, float DeltaSeconds)
+{
+	StrikeAge += DeltaSeconds;
+	if (DayAmount < 0.3f)
+	{
+		NextStrike -= DeltaSeconds;
+		if (NextStrike <= 0.f)
+		{
+			const float Often = FMath::Clamp(Clock.DayNumber - 1, 0, 2) * 6.f;
+			NextStrike = FMath::FRandRange(20.f - Often, 36.f - Often * 1.5f);
+			StrikeAge = 0.f;
+		}
+	}
+
+	// Two quick pulses, then a short afterglow.
+	if (StrikeAge < 0.08f) { return 1.f; }
+	if (StrikeAge < 0.14f) { return 0.1f; }
+	if (StrikeAge < 0.22f) { return 0.75f; }
+	return StrikeAge < 1.f ? 0.4f * FMath::Exp(-(StrikeAge - 0.22f) * 9.f) : 0.f;
+}
+
+void AKeeperSky::Apply(float DayAmount, float SunProgress, float Flash)
 {
 	// The sun crosses from east to west and sinks below the sea at dusk.
 	const float Height = FMath::Lerp(-8.f, 32.f, DayAmount);
 	Sun->SetRelativeRotation(FRotator(-Height, FMath::Lerp(-70.f, 70.f, SunProgress), 0.f));
 	Sun->SetIntensity(SunLux * DayAmount);
-	Moon->SetIntensity(MoonLux * (1.f - DayAmount));
 
-	Fog->SetFogInscatteringColor(FMath::Lerp(
-		FLinearColor(0.004f, 0.007f, 0.015f), FLinearColor(0.16f, 0.19f, 0.23f), DayAmount));
+	// Lightning borrows the moon: a hard white light for a fraction of a second.
+	Moon->SetIntensity(MoonLux * (1.f - DayAmount) + LightningLux * Flash);
+	Moon->SetLightColor(FMath::Lerp(FLinearColor(0.19f, 0.31f, 0.72f), FLinearColor(0.75f, 0.82f, 1.f), Flash));
+
+	const FLinearColor Mist = FMath::Lerp(
+		FLinearColor(0.004f, 0.007f, 0.015f), FLinearColor(0.16f, 0.19f, 0.23f), DayAmount);
+	Fog->SetFogInscatteringColor(Mist + FLinearColor(0.12f, 0.14f, 0.2f) * Flash);
+
+	const float Saturation = FMath::Lerp(0.8f, 0.95f, DayAmount);
+	Look->Settings.ColorSaturation = FVector4(Saturation, Saturation, Saturation, 1.f);
 }

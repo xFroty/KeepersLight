@@ -6,11 +6,18 @@
 
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
+class UMaterialParameterCollection;
 class UPostProcessComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
+class UStaticMeshComponent;
+class UVolumetricCloudComponent;
+struct FKeeperClock;
 
-/** Sun, moon, sky and fog, driven by the clock of the run. */
+/**
+ * Sun, moon, sky and weather, driven by the clock of the run. Every night brings
+ * rain and lightning, and each one is worse than the last.
+ */
 UCLASS()
 class AKeeperSky : public AActor
 {
@@ -23,8 +30,10 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
-	/** DayAmount is 0 at night and 1 in full daylight. */
-	void Apply(float DayAmount, float SunProgress);
+	/** DayAmount is 0 at night and 1 in full daylight; Flash is lightning, 0 to 1. */
+	void Apply(float DayAmount, float SunProgress, float Flash);
+	void UpdateWeather(const FKeeperClock& Clock, float DayAmount, float DeltaSeconds);
+	float UpdateLightning(const FKeeperClock& Clock, float DayAmount, float DeltaSeconds);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UDirectionalLightComponent> Sun;
@@ -36,13 +45,22 @@ private:
 	TObjectPtr<USkyAtmosphereComponent> Atmosphere;
 
 	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UVolumetricCloudComponent> Clouds;
+
+	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USkyLightComponent> SkyLight;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UExponentialHeightFogComponent> Fog;
 
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UPostProcessComponent> Exposure;
+	TObjectPtr<UPostProcessComponent> Look;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> Rain;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialParameterCollection> Weather;
 
 	UPROPERTY(EditAnywhere, Category = "Sky")
 	float ExposureValue = 0.8f;
@@ -51,5 +69,14 @@ private:
 	float SunLux = 6.f;
 
 	UPROPERTY(EditAnywhere, Category = "Sky")
-	float MoonLux = 0.2f;
+	float MoonLux = 1.3f;
+
+	UPROPERTY(EditAnywhere, Category = "Sky")
+	float LightningLux = 5.f;
+
+	/** How wet the island is; it soaks up quickly and dries slowly. */
+	float Wetness = 0.f;
+	float NextStrike = 6.f;
+	/** Seconds since the last strike began. */
+	float StrikeAge = 100.f;
 };
