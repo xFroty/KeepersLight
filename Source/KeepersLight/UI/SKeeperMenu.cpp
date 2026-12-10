@@ -351,17 +351,17 @@ TSharedRef<SWidget> SKeeperMenu::MakeHowToPlay()
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 24.f)
 		[ SNew(STextBlock).Font(Title(40.f, 120)).ColorAndOpacity(Ivory).Text(INVTEXT("HOW TO PLAY")) ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
-		[ Paragraph(INVTEXT("By day, gather wood, fuel and scrap around the island. Repair the generator by the shed with scrap and fill its tank."), Body(22.f), Ivory) ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
-		[ Paragraph(INVTEXT("By night, the great lamp must keep burning. If it stays dark too long, the ship strikes the rocks."), Body(22.f), Ivory) ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
-		[ Paragraph(INVTEXT("What comes out of the sea will not step into light: your torch, a burning barrel, the floodlights. Catch one in the beam and it backs off for a few seconds. The storm will try to take your light from you."), Body(22.f), Ivory) ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
-		[ Paragraph(INVTEXT("The torch charges by day and beside the running generator. With the generator going, the radio in the shed lets you rest until dusk."), Body(22.f), Ivory) ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 22.f, 0.f, 0.f)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 5.f)
+		[ Paragraph(INVTEXT("By day, gather wood, fuel and scrap. Repair the generator by the shed and fill its tank. The workbench in the shed turns scrap and fuel into flares."), Body(21.f), Ivory) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 5.f)
+		[ Paragraph(INVTEXT("By night, the great lamp must keep burning. If it stays dark too long, the ship strikes the rocks. The storm will try to take your light from you."), Body(21.f), Ivory) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 5.f)
+		[ Paragraph(INVTEXT("What comes out of the sea fears light, but not for ever. Hold the beam on one to burn it. A flare destroys it, makes a fire barrel burst or blows up a red keg. The big ones ignore the light."), Body(21.f), Ivory) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 5.f)
+		[ Paragraph(INVTEXT("The torch charges by day, and fastest beside the running generator. At dawn, take one of three upgrades."), Body(21.f), Ivory) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
 		[
-			Paragraph(INVTEXT("WASD  move      SHIFT  run      SPACE  jump\nE  use (hold for repairs)      F / right mouse  torch      ESC  pause"),
+			Paragraph(INVTEXT("WASD  move      SHIFT  run      SPACE  jump      E  use\nF  torch      RIGHT MOUSE  burn      LEFT MOUSE  flare\n1 2 3  take an upgrade      ESC  pause"),
 				Body(21.f), Amber)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 30.f, 0.f, 0.f)

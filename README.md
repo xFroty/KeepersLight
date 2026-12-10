@@ -17,17 +17,37 @@ It uses Lumen and Nanite, so it wants a DirectX 12 graphics card. It is develope
 
 ## How to play
 
-- **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires. Done early? The radio in the shed lets you rest until dusk.
-- **Night.** The drowned will not step into light: your torch, a burning barrel, the floodlights. Catch one in the beam and it backs off for a few seconds. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes. A repair you have to break off waits a few seconds for you to finish it.
-- **Survive three nights.** Each one brings more of them, faster, and worse weather.
+- **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires. At the workbench in the shed, one scrap and one can of fuel make three flares. Done early? The radio lets you rest until dusk.
+- **Night.** The drowned come ashore in waves, and the game says from which side. They will not step into light, but they will not wait for ever either: keep one waiting and it rushes you. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes.
+- **Dawn.** Something washes up: pick one of three upgrades (a wider lens, thicker oilskin, more flares and so on).
+- **Survive three nights.** Each one is worse than the last, and something much bigger comes on the third.
+
+### Fighting back
+
+| Weapon | What it does |
+|---|---|
+| Torch | Drives them off. Hold the right mouse button to draw it into a narrow beam that burns them, at three times the drain |
+| Flare pistol | One flare destroys a common one, and leaves a circle of light where it lands |
+| Fire barrels | A burning barrel burns whatever steps in. Shoot a flare into one and it goes up all at once, lit or not |
+| Kegs of lamp spirit | The red barrels with the warning sign. A flare sets one off: stand well back |
+
+| Creature | Habits |
+|---|---|
+| Drowned | Hunts you. Afraid of light |
+| Skitter | Small, quick, frail, comes in packs |
+| Brute | Does not care about the light. Goes for the generator |
+| The Captain | The third night. Goes for the breaker and calls others up |
 
 | Key | Action |
 |---|---|
 | WASD, mouse | Move and look |
 | Shift | Run (until you are out of breath) |
 | Space | Jump |
-| E | Take, pour fuel, feed a fire; hold to repair, crank, reset and rest |
-| F or right mouse | Torch (charges by day and beside the running generator) |
+| E | Take, pour fuel, feed a fire; hold to repair, crank, reset, pack flares and rest |
+| F | Torch on and off (charges by day, fastest beside the running generator) |
+| Right mouse, held | Focused beam |
+| Left mouse | Fire a flare |
+| 1, 2, 3 | Take an upgrade at dawn |
 | Esc or P | Pause, settings |
 | R | Try again after the run ends |
 
@@ -106,10 +126,10 @@ The icon, the start-up splash and the banner above come from a shot of the game:
 
 | Folder | Contents |
 |---|---|
-| `Source/KeepersLight/Rules` | Day clock, night difficulty and creature decisions, free of the engine world so they can be tested |
-| `Source/KeepersLight/World` | Lighthouse, generator, breaker, fires, pickups, sky and weather, ship, sound |
+| `Source/KeepersLight/Rules` | Day clock, night waves, combat numbers, upgrades and creature decisions, free of the engine world so they can be tested |
+| `Source/KeepersLight/World` | Lighthouse, generator, breaker, fires, flares, kegs, workbench, pickups, sky and weather, ship, sound |
 | `Source/KeepersLight/Player` and `UI` | The keeper, settings, HUD and menus |
-| `Source/KeepersLight/Creature` | The drowned |
+| `Source/KeepersLight/Creature` | The drowned and their kin |
 | `Tools` | Everything that generates content |
 
 Large binary files are stored with Git LFS.

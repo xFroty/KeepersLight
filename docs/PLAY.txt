@@ -5,14 +5,18 @@ Run KeepersLight.exe.
 
 THE JOB
 By day, gather wood, fuel and scrap. Three scrap repair the generator beside the
-shed, fuel fills its tank, wood feeds the three barrel fires. Done early? Rest by
-the radio in the shed.
+shed, fuel fills its tank, wood feeds the three barrel fires. At the workbench in
+the shed, one scrap and one fuel make three flares. Done early? Rest by the radio.
 
-By night, the drowned will not step into light: your torch, a burning barrel, the
-floodlights. Catch one in the beam and it backs off for a few seconds. Lightning
-trips the breaker on the tower wall and seawater stalls the generator. If the
-great lamp stays dark too long, the ship strikes. A repair you have to break off
-waits a few seconds for you to finish it.
+By night, the drowned come ashore in waves. They will not step into light, but
+keep one waiting and it rushes you. Lightning trips the breaker on the tower wall
+and seawater stalls the generator. If the great lamp stays dark too long, the
+ship strikes. At dawn, pick one of three upgrades with 1, 2 or 3.
+
+FIGHTING BACK
+Hold the right mouse button: a narrow beam that burns them (and the battery).
+Left mouse fires a flare. A flare in a fire barrel makes it burst; a flare in one
+of the red kegs blows it up. Brutes ignore the light and go for the generator.
 
 Too hard or too easy? Settings has three difficulties: Calm, Keeper and Storm.
 
@@ -20,8 +24,11 @@ CONTROLS
 WASD, mouse    move and look
 Shift          run
 Space          jump
-E              take and use; hold to repair, crank, reset and rest
-F, right mouse torch
+E              take and use; hold to repair, crank, reset, pack flares and rest
+F              torch on and off
+Right mouse    hold for the focused beam
+Left mouse     fire a flare
+1, 2, 3        take an upgrade
 Esc or P       pause and settings
 R              try again after the run ends
 
