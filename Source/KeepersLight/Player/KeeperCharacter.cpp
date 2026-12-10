@@ -53,9 +53,9 @@ namespace
 	constexpr float FireHealing = 8.f;
 	constexpr float StrideLength = 150.f;
 	/** Where the torch hand rests in view, and how it is cocked so the sleeve shows. */
-	const FVector CarryRest(53.f, 15.f, -15.f);
+	const FVector CarryRest(54.f, 17.f, -18.f);
 	const FRotator CarryTilt(10.f, -6.f, 0.f);
-	constexpr float CarryScale = 0.85f;
+	constexpr float CarryScale = 0.8f;
 	constexpr float GlassGlow = 14.f;
 	/** The torch as carried, and drawn tight into a beam. */
 	constexpr float TorchCandelas = 260.f;
@@ -68,7 +68,7 @@ namespace
 	constexpr float TorchZoneAngle = 22.f;
 	constexpr float BeamZoneAngle = 9.f;
 	/** Where the pistol rests in view, low on the left. */
-	const FVector PistolRest(51.f, -16.f, -12.f);
+	const FVector PistolRest(52.f, -18.f, -15.f);
 	const FRotator PistolTilt(3.f, 7.f, 4.f);
 	constexpr float ReloadSeconds = 0.9f;
 	constexpr float MuzzleCandelas = 90.f;
