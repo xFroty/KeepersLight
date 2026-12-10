@@ -363,11 +363,23 @@ void AKeeperHUD::UpdateTasks()
 		}
 		else
 		{
-			Tasks.Add({ TEXT("Repair the generator"), true });
+			// What the storm did last night is still wrong in the morning.
+			if (Generator->IsStalled())
+			{
+				Tasks.Add({ TEXT("Crank the generator") });
+			}
+			if (Generator->IsTripped())
+			{
+				Tasks.Add({ TEXT("Reset the breaker on the tower wall") });
+			}
+			if (!Generator->IsStalled() && !Generator->IsTripped())
+			{
+				Tasks.Add({ TEXT("Repair the generator"), true });
+			}
 			Tasks.Add({ FString::Printf(TEXT("Fill its tank before dark  (%d%%)"), Fuel), Fuel >= 90 });
 		}
 		Tasks.Add({ FString::Printf(TEXT("Gather wood for the fire barrels  (%d burning)"), Burning), Burning >= 2 });
-		if (Generator->IsRunning() && State->GetClock().PhaseRemaining() > 20.f)
+		if (Generator->IsPowering() && State->GetClock().PhaseRemaining() > 20.f)
 		{
 			Tasks.Add({ TEXT("Done early? Rest by the radio in the shed") });
 		}
@@ -442,11 +454,23 @@ void AKeeperHUD::DrawHUD()
 	const FLinearColor Calm(0.8f, 0.75f, 0.6f, 0.7f);
 	const FLinearColor Urgent(1.f, 0.25f, 0.1f);
 
+	const auto MarkBreaker = [this, &Mark](const FLinearColor& Color)
+	{
+		for (TActorIterator<AKeeperFuseBox> It(GetWorld()); It; ++It)
+		{
+			Mark(It->GetActorLocation(), Color);
+		}
+	};
+
 	if (!State->IsNight())
 	{
-		if (!Generator->IsRepaired() || Generator->GetFuel() < 90.f)
+		if (!Generator->IsRepaired() || Generator->IsStalled() || Generator->GetFuel() < 90.f)
 		{
 			Mark(Engine, Calm);
+		}
+		if (Generator->IsTripped())
+		{
+			MarkBreaker(Calm);
 		}
 		return;
 	}
@@ -456,9 +480,6 @@ void AKeeperHUD::DrawHUD()
 	}
 	else if (Generator->IsTripped())
 	{
-		for (TActorIterator<AKeeperFuseBox> It(GetWorld()); It; ++It)
-		{
-			Mark(It->GetActorLocation(), Urgent);
-		}
+		MarkBreaker(Urgent);
 	}
 }

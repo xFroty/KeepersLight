@@ -52,7 +52,7 @@ bool AKeeperRadio::CanRest() const
 {
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
 	return State && State->IsPlaying() && !State->IsNight() && State->GetClock().PhaseRemaining() > WakeBefore + 5.f
-		&& Generator.IsValid() && Generator->IsRunning();
+		&& Generator.IsValid() && Generator->IsPowering();
 }
 
 void AKeeperRadio::Tick(float DeltaSeconds)
@@ -75,6 +75,10 @@ FString AKeeperRadio::GetPrompt(const AKeeperCharacter& Player) const
 	if (Generator.IsValid() && !Generator->IsRunning())
 	{
 		return TEXT("Radio: see to the generator before you rest");
+	}
+	if (Generator.IsValid() && Generator->IsTripped())
+	{
+		return TEXT("Radio: reset the breaker before you rest");
 	}
 	return TEXT("Radio: it is nearly dusk");
 }
