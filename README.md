@@ -10,6 +10,7 @@ By day you scavenge wood, fuel and scrap and get the old generator running. By n
 |---|---|
 | ![The generator yard by day](docs/screenshots/yard.jpg) | ![One of the drowned in the torch beam](docs/screenshots/creature.jpg) |
 | ![Barrel fires holding the dark back](docs/screenshots/fire.jpg) | ![The Marigold on the last night](docs/screenshots/ship.jpg) |
+| ![A keg of lamp spirit going up](docs/screenshots/blast.jpg) | ![The great lamp turning](docs/screenshots/beam.jpg) |
 
 **Status:** playable from start to finish. Unreal Engine 5.8, Windows.
 
@@ -59,8 +60,10 @@ There are three difficulties: *Calm*, *Keeper* (the default) and *Storm*, which 
 
 | What | Details |
 |---|---|
-| Models | The island, sea, lighthouse, shed, floodlight mast, breaker box, the steamer *Marigold*, flames and rain. Built in Blender by the scripts in `Tools/blender/`, which also pose the keeper's hands, add the glove detail and make the oilskin sleeves. |
-| The drowned | The creature's model, skeleton and its idle, walk and attack animations. |
+| Models | The island, sea, lighthouse, shed, floodlight mast, breaker box, the steamer *Marigold* and rain. Built in Blender by the scripts in `Tools/blender/`, which also pose the keeper's hands, add the glove detail and make the oilskin sleeves. |
+| The drowned | The creature: a dead sailor with a bare skull, showing ribs, torn coat, rope, weed and barnacles, plus its skeleton and idle, walk and attack animations. |
+| Fire, smoke and explosions | Simulated as real gas flows in Blender and rendered into animation sheets by `Tools/blender/build_vfx.py`. The sparks, debris, scorch marks and the particle code that plays them are the game's own. |
+| Sky, light and water | The night sky with its stars and moon, the lighthouse beams as lit cones of mist, the sea with its surf, and the ground with its worn paths and rain puddles. |
 | Sounds | All 40: weather, sea, thunder, footsteps, generator, fire, heartbeat, foghorn, the flare pistol, explosions, the creatures' voices and the rest. Synthesized by `Tools/make_sounds.py`, with no recordings or sample libraries. |
 | Everything else | The C++ code, menus and HUD, materials, the layout of the map, the story and all text, and the icon and splash screen (taken from a frame of the game). |
 
@@ -73,7 +76,7 @@ There are three difficulties: *Calm*, *Keeper* (the default) and *Storm*, which 
 | The hand the keeper's gloves are posed from: "Hand - Realistic" by Dan Ulrich | Blender Studio's [Human Base Meshes](https://www.blender.org/download/demo-files/) | CC0 |
 | The flare pistol and its textures, by 3dmodelscc0 | [Free CC0 Guns & Explosives Pack](https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack) | CC0 |
 | Typefaces Cinzel and EB Garamond | [Google Fonts](https://github.com/google/fonts) | SIL Open Font License |
-| The engine, its lighting and sky, the cloud material, a sphere for the floodlight lenses, the cylinders that make the flare shells on the workbench and the small font on distance markers | Unreal Engine 5.8, referenced rather than copied into this repository | Epic's license |
+| The engine, its lighting and atmosphere, the cloud material, plain shapes (flat cards for fire and smoke, boxes for the beams and splinters, spheres for the sky and floodlight lenses, cylinders for the flare shells on the workbench) and the small font on distance markers | Unreal Engine 5.8, referenced rather than copied into this repository | Epic's license |
 
 Nothing here was paid for and nothing comes from Fab. Each downloaded asset is listed with its link in [docs/assets.md](docs/assets.md).
 
@@ -117,6 +120,8 @@ powershell -File Tools\rebuild_art.ps1 -Engine "<path to UE_5.8>"
 ```
 
 It downloads the CC0 sources (about 300 MB, Python 3 needed), builds the original models with Blender 5.3, imports everything, builds the materials and regenerates the map. `Tools/island_shape.py` is the one place that defines the shape of the island.
+
+The fire, smoke and explosion sheets in `Tools/blender/sources/vfx_*.png` are committed, because simulating them takes about half an hour on an RTX 3070 Ti. To remake them, run `blender --background --python Tools/blender/build_vfx.py -- Saved\ArtSource\vfx` and copy the three `vfx_*.png` files over. `-Only effects` on the rebuild script then rebuilds just those materials.
 
 Sounds are synthesized by `python Tools/make_sounds.py Saved\ArtSource\sounds` (needs numpy) and imported with `Tools/import_audio.py`, run through the editor's `-ExecutePythonScript`.
 
