@@ -17,6 +17,7 @@ FLOAT = {
     1: unreal.CustomMaterialOutputType.CMOT_FLOAT1,
     2: unreal.CustomMaterialOutputType.CMOT_FLOAT2,
     3: unreal.CustomMaterialOutputType.CMOT_FLOAT3,
+    4: unreal.CustomMaterialOutputType.CMOT_FLOAT4,
 }
 
 # Value noise, usable inside any custom node.
