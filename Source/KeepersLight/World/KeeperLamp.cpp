@@ -93,13 +93,17 @@ FString AKeeperLamp::GetPrompt(const AKeeperCharacter& Player) const
 		return IsBurning() ? FString::Printf(TEXT("Fire: %d s left"), FMath::CeilToInt(BurnSeconds))
 			: FString(TEXT("A cold barrel: find wood"));
 	}
+	if (BurnSeconds > MaxSeconds - 1.f)
+	{
+		return FString::Printf(TEXT("The fire is stoked high  (%d s)"), FMath::CeilToInt(BurnSeconds));
+	}
 	return IsBurning() ? FString::Printf(TEXT("[E] Feed the fire  (%d s left)"), FMath::CeilToInt(BurnSeconds))
 		: FString(TEXT("[E] Light the fire"));
 }
 
 void AKeeperLamp::Interact(AKeeperCharacter& Player)
 {
-	if (BurnSeconds < MaxSeconds && Player.SpendResource(EKeeperResource::Wood, 1))
+	if (BurnSeconds <= MaxSeconds - 1.f && Player.SpendResource(EKeeperResource::Wood, 1))
 	{
 		KeeperAudio::PlayAt(this, IsBurning() ? TEXT("take") : TEXT("ignite"), GetActorLocation());
 		BurnSeconds = FMath::Min(MaxSeconds, BurnSeconds + SecondsPerLog);

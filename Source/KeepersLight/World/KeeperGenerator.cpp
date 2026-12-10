@@ -130,11 +130,21 @@ FString AKeeperGenerator::GetPrompt(const AKeeperCharacter& Player) const
 	{
 		return TEXT("Hold [E] to crank the generator");
 	}
+	if (IsFull())
+	{
+		return TEXT("The generator tank is full");
+	}
 	if (Player.GetResource(EKeeperResource::Fuel) == 0)
 	{
 		return FString::Printf(TEXT("Generator tank %d%%: find fuel"), FMath::CeilToInt(Fuel));
 	}
 	return FString::Printf(TEXT("[E] Pour in fuel  (tank %d%%)"), FMath::CeilToInt(Fuel));
+}
+
+bool AKeeperGenerator::IsFull() const
+{
+	// A tank that reads 100% takes no more, so a can is not poured away for a few drops.
+	return FMath::CeilToInt(Fuel) >= FMath::RoundToInt(FuelCapacity);
 }
 
 float AKeeperGenerator::GetHoldSeconds(const AKeeperCharacter& Player) const
@@ -161,7 +171,7 @@ void AKeeperGenerator::Interact(AKeeperCharacter& Player)
 		bStalled = false;
 		KeeperAudio::PlayAt(this, TEXT("repair"), GetActorLocation(), 1.f, 1.2f);
 	}
-	else if (Fuel < FuelCapacity && Player.SpendResource(EKeeperResource::Fuel, 1))
+	else if (!IsFull() && Player.SpendResource(EKeeperResource::Fuel, 1))
 	{
 		Fuel = FMath::Min(FuelCapacity, Fuel + FuelPerCan);
 		KeeperAudio::PlayAt(this, TEXT("pour"), GetActorLocation());

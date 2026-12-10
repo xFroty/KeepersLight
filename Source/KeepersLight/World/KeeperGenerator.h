@@ -48,6 +48,7 @@ public:
 
 private:
 	void Refresh();
+	bool IsFull() const;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USceneComponent> Motor;
