@@ -11,7 +11,8 @@ the radio in the shed.
 By night, the drowned will not step into light: your torch, a burning barrel, the
 floodlights. Catch one in the beam and it backs off for a few seconds. Lightning
 trips the breaker on the tower wall and seawater stalls the generator. If the
-great lamp stays dark too long, the ship strikes.
+great lamp stays dark too long, the ship strikes. A repair you have to break off
+waits a few seconds for you to finish it.
 
 Too hard or too easy? Settings has three difficulties: Calm, Keeper and Storm.
 

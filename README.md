@@ -18,7 +18,7 @@ It uses Lumen and Nanite, so it wants a DirectX 12 graphics card. It is develope
 ## How to play
 
 - **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires. Done early? The radio in the shed lets you rest until dusk.
-- **Night.** The drowned will not step into light: your torch, a burning barrel, the floodlights. Catch one in the beam and it backs off for a few seconds. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes.
+- **Night.** The drowned will not step into light: your torch, a burning barrel, the floodlights. Catch one in the beam and it backs off for a few seconds. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes. A repair you have to break off waits a few seconds for you to finish it.
 - **Survive three nights.** Each one brings more of them, faster, and worse weather.
 
 | Key | Action |
