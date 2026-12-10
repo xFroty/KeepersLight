@@ -12,6 +12,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Player/KeeperCharacter.h"
+#include "World/KeeperBench.h"
+#include "World/KeeperKeg.h"
 #include "World/KeeperFuseBox.h"
 #include "World/KeeperGenerator.h"
 #include "World/KeeperInteractable.h"
@@ -25,8 +27,11 @@ namespace
 	constexpr float Reaction = 0.8f;
 	/** Closer than this, whatever it was doing waits until the thing is driven off. */
 	constexpr float TooClose = 380.f;
-	/** How far it has to be before it is worth turning back to the job. */
-	constexpr float DrivenOff = 850.f;
+	/** How far off it will turn the beam on one: from safety, and caught in the open. */
+	constexpr float PickingOff = 1300.f;
+	constexpr float Warding = 850.f;
+	/** Degrees a second the view comes round. */
+	constexpr float TurnSpeed = 420.f;
 	constexpr float ArmsReach = 170.f;
 
 	template <typename T>
@@ -51,6 +56,22 @@ namespace
 		{
 			return FVector(760.f, -560.f, 0.f);
 		}
+		// And from behind or beside it, what is inside is reached by squaring up to the opening first.
+		if (Goal.X > -60.f && Goal.X < 560.f && Goal.Y > -870.f && Goal.Y < -640.f)
+		{
+			if (Here.Y < -860.f)
+			{
+				return FVector(760.f, -560.f, 0.f);
+			}
+			if ((Here.X > 540.f || Here.X < -40.f) && Here.Y < -560.f)
+			{
+				return FVector(Here.X > 250.f ? 720.f : -200.f, -500.f, 0.f);
+			}
+			if (FMath::Abs(Here.X - Goal.X) > 60.f && Here.Y > -660.f)
+			{
+				return FVector(Goal.X, -540.f, 0.f);
+			}
+		}
 		for (const FBuilding& Building : Buildings)
 		{
 			const FVector Nearest = FMath::ClosestPointOnSegment(Building.Centre, FVector(Here.X, Here.Y, 0.f), FVector(Goal.X, Goal.Y, 0.f));
@@ -67,7 +88,8 @@ namespace
 	/** The point on a thing that the keeper looks at to use it. */
 	FVector AimPoint(const AActor& Actor)
 	{
-		const float Height = Actor.IsA<AKeeperPickup>() ? 20.f : Actor.IsA<AKeeperFuseBox>() ? 0.f : 55.f;
+		const float Height = Actor.IsA<AKeeperPickup>() ? 20.f : Actor.IsA<AKeeperFuseBox>() ? 0.f
+			: Actor.IsA<AKeeperBench>() ? 8.f : 55.f;
 		return Actor.GetActorLocation() + FVector(0.f, 0.f, Height);
 	}
 
@@ -85,7 +107,17 @@ namespace
 		{
 			return Actor.GetActorLocation() + FVector(From.X < Actor.GetActorLocation().X ? -140.f : 140.f, 0.f, 0.f);
 		}
+		if (Actor.IsA<AKeeperBench>())
+		{
+			return Actor.GetActorLocation() + FVector(0.f, 130.f, 0.f);
+		}
 		return Actor.GetActorLocation();
+	}
+
+	/** Things that have to be stood just so to be used. */
+	bool IsFiddly(const AActor& Actor)
+	{
+		return Actor.IsA<AKeeperFuseBox>() || Actor.IsA<AKeeperGenerator>() || Actor.IsA<AKeeperBench>();
 	}
 }
 
@@ -131,12 +163,22 @@ AActor* UKeeperBot::Choose(AKeeperCharacter& Player, const AKeeperGameState& Sta
 		{
 			return First<AKeeperFuseBox>(GetWorld());
 		}
+		if (Player.GetFlares() == 0 && AKeeperBench::CanPack(Player))
+		{
+			return First<AKeeperBench>(GetWorld());
+		}
 		return nullptr;
 	}
 
 	if (Generator->IsRepaired() && Generator->GetFuel() < 85.f && Fuel > 0)
 	{
 		return Generator;
+	}
+	// A can is kept back for the generator.
+	if (Generator->IsRepaired() && Generator->GetFuel() >= 70.f && Player.GetFlares() + 2 <= Player.GetFlareCapacity()
+		&& Fuel > AKeeperBench::FuelPerPack && AKeeperBench::CanPack(Player))
+	{
+		return First<AKeeperBench>(GetWorld());
 	}
 	// Towards evening, light the fire by the shore.
 	if (TimeLeft < 45.f && Wood > 1)
@@ -163,7 +205,7 @@ AActor* UKeeperBot::Choose(AKeeperCharacter& Player, const AKeeperGameState& Sta
 			continue;
 		}
 		const EKeeperResource Type = It->Resource;
-		const bool bWanted = Type == EKeeperResource::Scrap ? !Generator->IsRepaired()
+		const bool bWanted = Type == EKeeperResource::Scrap ? !Generator->IsRepaired() || Scrap < 2
 			: Type == EKeeperResource::Fuel ? Fuel < 5 : Wood < 8;
 		const float Score = FVector::Dist2D(It->GetActorLocation(), Player.GetActorLocation()) + (bWanted ? 0.f : 100000.f);
 		if (Score < BestScore && bWanted)
@@ -212,43 +254,121 @@ void UKeeperBot::Walk(AKeeperCharacter& Player, const FVector& Goal, float Delta
 	Player.AddMovementInput(Wish, 1.f);
 }
 
+bool UKeeperBot::Aim(AKeeperCharacter& Player, const FVector& At) const
+{
+	const FVector Eyes = Player.GetActorLocation() + FVector(0.f, 0.f, KeeperMetrics::EyeHeight);
+	const FRotator Wanted = (At - Eyes).Rotation();
+	const FRotator View = FMath::RInterpConstantTo(Player.GetControlRotation(), Wanted, GetWorld()->GetDeltaSeconds(), TurnSpeed);
+	Player.GetController()->SetControlRotation(View);
+	return View.Vector().Dot(Wanted.Vector()) > 0.998f;
+}
+
+bool UKeeperBot::Sees(const AKeeperCharacter& Player, const FVector& At) const
+{
+	const FVector Eyes = Player.GetActorLocation() + FVector(0.f, 0.f, KeeperMetrics::EyeHeight);
+	return !GetWorld()->LineTraceTestByObjectType(Eyes, At, FCollisionObjectQueryParams(ECC_WorldStatic));
+}
+
+void UKeeperBot::Beam(AKeeperCharacter& Player, bool bOn)
+{
+	bOn = bOn && Player.GetBattery() > 0.f;
+	if (bOn != bBeaming)
+	{
+		bBeaming = bOn;
+		bOn ? Player.StartFocus() : Player.StopFocus();
+	}
+}
+
 float UKeeperBot::Defend(AKeeperCharacter& Player, const AKeeperGameState& State)
 {
-	const bool bSafe = GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->FindCovering(Player.GetActorLocation()) != nullptr;
-	const AKeeperCreature* Nearest = nullptr;
-	float Distance = bDrivingOff ? DrivenOff : 650.f;
-	for (const AKeeperCreature* Creature : GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures())
+	constexpr float Free = TNumericLimits<float>::Max();
+	ShootIn -= GetWorld()->GetDeltaSeconds();
+	Looming = nullptr;
+	if (!State.IsNight())
 	{
-		if (IsValid(Creature))
+		Beam(Player, false);
+		return Free;
+	}
+
+	const FVector Here = Player.GetActorLocation();
+	const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>();
+	const AKeeperCreature* Nearest = nullptr;
+	const AKeeperCreature* Big = nullptr;
+	float Distance = Free;
+	float BigDistance = 1800.f;
+	for (const AKeeperCreature* Creature : Mode->GetCreatures())
+	{
+		if (!IsValid(Creature) || Creature->IsDead() || !Sees(Player, Creature->GetActorLocation()))
 		{
-			const float Here = FVector::Dist2D(Creature->GetActorLocation(), Player.GetActorLocation());
-			if (Here < Distance)
+			continue;
+		}
+		const float Away = FVector::Dist2D(Creature->GetActorLocation(), Here);
+		if (Away < Distance)
+		{
+			Distance = Away;
+			Nearest = Creature;
+		}
+		const bool bBig = Creature->GetBreed() == EKeeperBreed::Brute || Creature->GetBreed() == EKeeperBreed::Captain;
+		if (bBig && Away < BigDistance)
+		{
+			BigDistance = Away;
+			Big = Creature;
+		}
+	}
+
+	Looming = Big && BigDistance < 600.f ? Big : nullptr;
+
+	// Hands busy with a job: only something close is worth dropping it for.
+	if (bHolding && Distance > TooClose)
+	{
+		Beam(Player, false);
+		return Free;
+	}
+
+	if (Player.GetFlares() > 0 && ShootIn <= 0.f)
+	{
+		// A keg with a crowd round it is worth a shot.
+		for (TActorIterator<AKeeperKeg> It(GetWorld()); It; ++It)
+		{
+			const float Away = FVector::Dist2D(It->GetActorLocation(), Here);
+			int32 Crowd = 0;
+			for (const AKeeperCreature* Creature : Mode->GetCreatures())
 			{
-				Distance = Here;
-				Nearest = Creature;
+				Crowd += IsValid(Creature) && FVector::Dist2D(Creature->GetActorLocation(), It->GetActorLocation()) < 550.f ? 1 : 0;
+			}
+			const FVector At = It->GetActorLocation() + FVector(0.f, 0.f, 55.f);
+			if (It->IsFull() && Crowd >= 2 && Away > 650.f && Away < 2200.f && Sees(Player, At))
+			{
+				if (Aim(Player, At))
+				{
+					Player.FireFlare();
+					ShootIn = 2.f;
+				}
+				return 0.f;
 			}
 		}
-	}
-	if (!State.IsNight() || !Nearest || bSafe || Player.GetBattery() <= 0.f)
-	{
-		if (Player.IsFlashlightOn())
+		// Flares are for the big ones, and for being cornered.
+		const AKeeperCreature* Quarry = Big ? Big
+			: Nearest && Distance < 450.f && Player.GetHealth() < 55.f && !Player.IsSheltered() ? Nearest : nullptr;
+		if (Quarry)
 		{
-			Player.SetFlashlight(false);
+			if (Aim(Player, Quarry->GetActorLocation()))
+			{
+				Player.FireFlare();
+				ShootIn = 2.2f;
+			}
+			return FVector::Dist2D(Quarry->GetActorLocation(), Here);
 		}
-		bDrivingOff = false;
-		return TNumericLimits<float>::Max();
 	}
-	// Once it has come close, keep the beam on it until it has given some ground.
-	bDrivingOff = bDrivingOff || Distance < TooClose;
-	DrivingFor = bDrivingOff ? DrivingFor + GetWorld()->GetDeltaSeconds() : 0.f;
-	if (DrivingFor > 2.f && Distance > TooClose)
+
+	const bool bSafe = Player.IsSheltered();
+	if (!Nearest || Distance > (bSafe ? PickingOff : Warding) || Player.GetBattery() <= (bSafe ? 35.f : 0.f))
 	{
-		bDrivingOff = false;
+		Beam(Player, false);
+		return Free;
 	}
-	Distance = bDrivingOff ? 0.f : Distance;
-	const FVector Eyes = Player.GetActorLocation() + FVector(0.f, 0.f, KeeperMetrics::EyeHeight);
-	Player.GetController()->SetControlRotation((Nearest->GetActorLocation() - Eyes).Rotation());
-	Player.SetFlashlight(true);
+	Aim(Player, Nearest->GetActorLocation());
+	Beam(Player, true);
 	return Distance;
 }
 
@@ -256,11 +376,13 @@ void UKeeperBot::Report(const AKeeperCharacter& Player, const AKeeperGameState& 
 {
 	const AKeeperGenerator* Generator = First<AKeeperGenerator>(GetWorld());
 	UE_LOG(LogKeepersLight, Display,
-		TEXT("BOT %s %d left=%.0f health=%.0f battery=%.0f wood=%d fuel=%d scrap=%d tank=%.0f powering=%d dark=%.0f at=%.0f,%.0f"),
+		TEXT("BOT %s %d left=%.0f health=%.0f battery=%.0f wood=%d fuel=%d scrap=%d tank=%.0f powering=%d dark=%.0f flares=%d ashore=%d burned=%d at=%.0f,%.0f"),
 		State.IsNight() ? TEXT("night") : TEXT("day"), State.GetClock().DayNumber, State.GetClock().PhaseRemaining(),
 		Player.GetHealth(), Player.GetBattery(), Player.GetResource(EKeeperResource::Wood),
 		Player.GetResource(EKeeperResource::Fuel), Player.GetResource(EKeeperResource::Scrap), Generator->GetFuel(),
-		Generator->IsPowering() ? 1 : 0, State.GetDarkness(), Player.GetActorLocation().X, Player.GetActorLocation().Y);
+		Generator->IsPowering() ? 1 : 0, State.GetDarkness(), Player.GetFlares(),
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures().Num(), GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetBurned(),
+		Player.GetActorLocation().X, Player.GetActorLocation().Y);
 }
 
 void UKeeperBot::Tick(float DeltaSeconds)
@@ -281,10 +403,11 @@ void UKeeperBot::Tick(float DeltaSeconds)
 	{
 		if (DoneFor == 0.f)
 		{
-			UE_LOG(LogKeepersLight, Display, TEXT("BOT DONE outcome=%s day=%d minhealth=%.0f worstdark=%.0f"),
+			const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>();
+			UE_LOG(LogKeepersLight, Display, TEXT("BOT DONE outcome=%s day=%d minhealth=%.0f worstdark=%.0f burned=%d fired=%d kegs=%d"),
 				State->GetOutcome() == EKeeperOutcome::Won ? TEXT("won")
 				: State->GetLoss() == EKeeperLoss::Wreck ? TEXT("wreck") : TEXT("taken"),
-				State->GetClock().DayNumber, MinHealth, WorstDarkness);
+				State->GetClock().DayNumber, MinHealth, WorstDarkness, Mode->GetBurned(), Player->GetFlaresFired(), Mode->GetKegsBlown());
 		}
 		DoneFor += DeltaSeconds;
 		if (DoneFor > 2.f)
@@ -314,6 +437,13 @@ void UKeeperBot::Tick(float DeltaSeconds)
 		return;
 	}
 
+	// Whatever washed up at dawn gets a moment's thought.
+	if (Player->GetOffer().Num() > 0 && (PickIn -= DeltaSeconds) <= 0.f)
+	{
+		Player->ChooseUpgrade(FMath::RandRange(0, Player->GetOffer().Num() - 1));
+		PickIn = 2.f;
+	}
+
 	// A person walks on with the torch over their shoulder, and only stops what
 	// they are doing when the thing gets close.
 	const float Threat = Defend(*Player, *State);
@@ -322,6 +452,20 @@ void UKeeperBot::Tick(float DeltaSeconds)
 	{
 		Player->ReleaseUse();
 		bHolding = false;
+	}
+
+	// The big ones are slow: give ground and go on burning.
+	if (const AActor* Brute = Looming.Get())
+	{
+		const FVector Here = Player->GetActorLocation();
+		const FVector Away = (Here - Brute->GetActorLocation()).GetSafeNormal2D();
+		// Round it rather than into the sea.
+		const FVector Inland = (-Here).GetSafeNormal2D();
+		const FVector Way = Here.Size2D() > 2400.f ? (Away + Inland * 1.5f).GetSafeNormal2D() : Away;
+		bHolding = false;
+		Player->ReleaseUse();
+		Walk(*Player, Here + Way * 400.f, DeltaSeconds);
+		return;
 	}
 
 	ThinkIn -= DeltaSeconds;
@@ -361,7 +505,7 @@ void UKeeperBot::Tick(float DeltaSeconds)
 
 	const FVector Stand = StandPoint(*Goal, Player->GetActorLocation());
 	const float Distance = FVector::Dist2D(Stand, Player->GetActorLocation());
-	const bool bArrived = Distance <= (Goal->IsA<AKeeperFuseBox>() || Goal->IsA<AKeeperGenerator>() ? 70.f : ArmsReach);
+	const bool bArrived = Distance <= (IsFiddly(*Goal) ? 70.f : ArmsReach);
 	if (!bAimElsewhere || (bArrived && Threat >= TooClose))
 	{
 		const FVector Eyes = Player->GetActorLocation() + FVector(0.f, 0.f, KeeperMetrics::EyeHeight);
