@@ -66,7 +66,7 @@ FReply SKeeperMenu::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 	{
 		if (Current != Root)
 		{
-			Show(Root);
+			Back();
 		}
 		else if (Root == EKeeperMenuPage::Pause && Owner.IsValid())
 		{
@@ -75,6 +75,16 @@ FReply SKeeperMenu::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 		return FReply::Handled();
 	}
 	return FReply::Unhandled();
+}
+
+void SKeeperMenu::Back()
+{
+	if (Current == EKeeperMenuPage::Settings)
+	{
+		FKeeperSettings::Get().Save();
+		GEngine->GetGameUserSettings()->SaveSettings();
+	}
+	Show(Root);
 }
 
 void SKeeperMenu::Show(EKeeperMenuPage Page)
@@ -303,12 +313,7 @@ TSharedRef<SWidget> SKeeperMenu::MakeSettings()
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 34.f, 0.f, 0.f)
 		[
-			MakeButton(INVTEXT("BACK"), [this]
-			{
-				FKeeperSettings::Get().Save();
-				GEngine->GetGameUserSettings()->SaveSettings();
-				Show(Root);
-			})
+			MakeButton(INVTEXT("BACK"), [this] { Back(); })
 		];
 }
 

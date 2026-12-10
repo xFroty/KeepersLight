@@ -30,6 +30,8 @@ public:
 
 private:
 	void Show(EKeeperMenuPage Page);
+	/** Leaves a page for the one the menu opened on, keeping what was chosen in the settings. */
+	void Back();
 
 	TSharedRef<SWidget> MakeTitle();
 	TSharedRef<SWidget> MakePause();
