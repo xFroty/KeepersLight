@@ -1,5 +1,8 @@
 # Where the files in this folder come from
 
+The `vfx_*.png` sheets are this project's own work, made by
+`Tools/blender/build_vfx.py`. The rest are cut down from two downloads.
+
 Both originals are CC0 (public domain dedication). They were cut down to what the
 build needs by `Tools/blender/prepare_sources.py`; the originals are not kept here.
 
