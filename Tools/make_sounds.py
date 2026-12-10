@@ -436,6 +436,88 @@ def hurt(r):
     return out
 
 
+# --- fighting back -----------------------------------------------------------
+
+def flare_shot(r):
+    out = np.zeros(samples(1.4))
+    place(out, burst(r, 0.02, 120, 5000, 0.0005), 0.004, 1.0)  # the charge
+    place(out, thump(95, 0.05), 0.004, 0.9)
+    place(out, knock(r, (900, 1750, 3100), 0.03), 0.01, 0.25)  # the hammer
+    m = samples(1.1)
+    rush = noise(r, m, 900, 7000, tilt=0.3) * curve(m, (0, 0), (0.05, 1), (0.4, 0.45), (1.1, 0))
+    place(out, rush * (0.6 + 0.4 * wander(r, m, 40)), 0.03, 0.55)
+    return reverb(r, np.tanh(1.5 * out), 0.8, 0.25)
+
+
+def flare_loop(r):
+    n = samples(6)
+    hiss = noise(r, n, 2000, 9000) * (0.55 + 0.45 * wander(r, n, 18))
+    body = noise(r, n, 200, 1200, tilt=0.5) * (0.5 + 0.5 * wander(r, n, 6))
+    out = 0.5 * hiss + 0.3 * body
+    for _ in range(160):
+        place(out, crackle(r), r.uniform(0, 6), r.uniform(0.1, 0.6) ** 2, wrap=True)
+    return np.tanh(1.5 * norm(out))
+
+
+def burn_loop(r):  # skin cooking in the beam
+    n = samples(3)
+    steam = noise(r, n, 2500, 11000) * (0.4 + 0.6 * wander(r, n, 12) ** 2)
+    sear = formants(noise(r, n, 400, 6000), (1200, 4, 1), (3100, 5, 0.7), circular=True) * wander(r, n, 7)
+    out = 0.6 * steam + 0.45 * sear
+    for _ in range(120):
+        place(out, crackle(r), r.uniform(0, 3), r.uniform(0.2, 0.9), wrap=True)
+    return np.tanh(1.4 * norm(out))
+
+
+def explosion(r):
+    n = samples(3.5)
+    out = noise(r, n, 30, 900, tilt=0.6) * curve(n, (0, 0), (0.02, 1), (0.25, 0.7), (0.9, 0.25), (3.0, 0))
+    place(out, burst(r, 0.03, 60, 8000, 0.0005), 0.0, 1.2)
+    place(out, thump(48, 0.22), 0.0, 1.4)
+    for _ in range(140):  # splinters and stones coming down
+        chip = knock(r, (r.uniform(300, 900), r.uniform(1200, 2600)), 0.008)
+        place(out, chip, 0.15 + r.beta(2, 5) * 2.2, r.uniform(0.03, 0.2))
+    return reverb(r, np.tanh(2.2 * norm(out)), 1.8, 0.35, tone=1500)
+
+
+def wave_call(r):
+    out = np.zeros(samples(3.0))
+    for at, gain in ((0.0, 0.8), (0.42, 0.9), (0.84, 1.1)):  # three blows on a hollow hull
+        place(out, thump(52, 0.16), at, gain)
+        place(out, knock(r, (88, 143, 231, 355), 0.35), at, 0.5 * gain)
+    n = len(out)
+    pitch = curve(n, (0, 55), (1.2, 62), (3.0, 49))
+    groan = formants(harmonics(pitch, 16, 0.9) + 0.4 * noise(r, n, 80, 600), (160, 5, 1), (390, 6, 0.6))
+    out += 0.55 * groan * curve(n, (0.5, 0), (1.3, 1), (2.9, 0))
+    return reverb(r, np.tanh(1.6 * norm(out)), 1.6, 0.4, tone=900)
+
+
+def craft(r):
+    out = np.zeros(samples(1.1))
+    for at, gain in ((0.02, 0.8), (0.24, 0.6), (0.62, 0.9)):
+        place(out, knock(r, (640, 1330, 2480, 4100), 0.03), at, gain)
+        place(out, burst(r, 0.004, 800, 7000), at, 0.4 * gain)
+    for k in range(6):  # a twist of waxed paper
+        place(out, burst(r, 0.02, 2500, 8000, 0.005), 0.34 + 0.04 * k, 0.2)
+    return reverb(r, out, 0.3, 0.12)
+
+
+def upgrade(r):
+    out = np.zeros(samples(2.4))
+    t = clock(samples(1.8))
+    for at, freq in ((0.0, 587.3), (0.14, 740.0), (0.28, 880.0)):
+        bell = sum(np.sin(2 * np.pi * freq * h * t) * np.exp(-t * h / 0.55) / h for h in (1, 2.01, 3.02))
+        place(out, bell * np.minimum(t / 0.004, 1), at, 0.6)
+    return reverb(r, out, 1.4, 0.35, tone=5000)
+
+
+def dry_fire(r):
+    out = np.zeros(samples(0.2))
+    place(out, burst(r, 0.001, 1500, 8000, 0.0001), 0.004, 0.5)
+    place(out, knock(r, (1400, 2800), 0.01), 0.004, 0.6)
+    return out
+
+
 # --- the creature ------------------------------------------------------------
 
 def creature_idle(r, seconds, breaths, click_runs):
@@ -485,6 +567,47 @@ def creature_flee(r):
     return reverb(r, out, 0.5, 0.15)
 
 
+def creature_die(r):
+    n = samples(1.8)
+    pitch = curve(n, (0, 880), (0.2, 640), (0.9, 230), (1.8, 70)) * (1 + 0.18 * (wander(r, n, 28) - 0.5))
+    raw = harmonics(pitch, 9, 1.1) + 0.8 * noise(r, n, 500, 5000)
+    wail = formants(raw, (700, 3, 1), (1900, 4, 0.7), (3300, 6, 0.4)) * curve(n, (0, 0), (0.02, 1), (0.7, 0.6), (1.5, 0))
+    gurgle = formants(croak(r, curve(n, (0, 80), (1.8, 30))), (320, 4, 1), (900, 5, 0.6))
+    hiss = noise(r, n, 2000, 10000) * curve(n, (0.2, 0), (0.6, 1), (1.8, 0))
+    out = 0.8 * wail + 0.5 * gurgle * curve(n, (0.3, 0), (0.9, 1), (1.8, 0)) + 0.4 * hiss
+    for _ in range(90):
+        place(out, crackle(r), r.uniform(0.1, 1.5), r.uniform(0.1, 0.6))
+    place(out, burst(r, 0.12, 40, 300, 0.01), 1.05, 0.8)  # what is left hits the ground
+    return reverb(r, np.tanh(1.8 * norm(out)), 0.9, 0.2)
+
+
+def screech(r):  # the warning before one dashes through the light
+    n = samples(0.9)
+    pitch = curve(n, (0, 520), (0.35, 1350), (0.9, 1100)) * (0.9 + 0.2 * wander(r, n, 55))
+    raw = harmonics(pitch, 7, 0.9) + 0.7 * noise(r, n, 1500, 8000)
+    cry = formants(raw, (1600, 3, 1), (3200, 4, 0.8)) * curve(n, (0, 0), (0.08, 1), (0.6, 0.8), (0.88, 0))
+    return reverb(r, np.tanh(2 * norm(cry)), 0.6, 0.18)
+
+
+def roar(r):
+    n = samples(2.2)
+    pitch = curve(n, (0, 60), (0.3, 105), (1.4, 80), (2.2, 45)) * (0.9 + 0.2 * wander(r, n, 25))
+    throat = croak(r, pitch, 0.12) + 0.5 * norm(harmonics(pitch, 12, 1))
+    voice = formants(throat, (240, 3, 1), (620, 4, 0.9), (1500, 5, 0.4))
+    breath = formants(noise(r, n, 100, 3000, tilt=0.4), (500, 3, 1), (1300, 4, 0.5))
+    env = curve(n, (0, 0), (0.12, 1), (1.4, 0.85), (2.15, 0))
+    return reverb(r, np.tanh(2.6 * norm(voice + 0.6 * breath)) * env, 1.2, 0.3, tone=2000)
+
+
+def stomp(r):
+    out = np.zeros(samples(0.7))
+    place(out, thump(42, 0.09), 0.004, 1.0)
+    place(out, burst(r, 0.05, 40, 500, 0.004), 0.004, 0.8)
+    for _ in range(30):
+        place(out, burst(r, 0.002, 900, 6000), 0.02 + r.exponential(0.05), r.uniform(0.03, 0.2))
+    return out
+
+
 SOUNDS = {  # name: (maker, peak in dBFS)
     "amb_wind": (amb_wind, -10),
     "amb_sea": (amb_sea, -9),
@@ -515,6 +638,18 @@ SOUNDS = {  # name: (maker, peak in dBFS)
     "creature_attack": (creature_attack, -3),
     "creature_flee": (creature_flee, -3),
     "hurt": (hurt, -3),
+    "flare_shot": (flare_shot, -3),
+    "flare_loop": (flare_loop, -10),
+    "burn_loop": (burn_loop, -9),
+    "explosion": (explosion, -1),
+    "wave_call": (wave_call, -3),
+    "craft": (craft, -3),
+    "upgrade": (upgrade, -6),
+    "dry_fire": (dry_fire, -6),
+    "creature_die": (creature_die, -3),
+    "screech": (screech, -3),
+    "roar": (roar, -2),
+    "stomp": (stomp, -3),
 }
 
 

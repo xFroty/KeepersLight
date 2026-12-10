@@ -197,7 +197,7 @@ def move_to(path, target):
 def import_models(built, report):
     """The pieces modelled by our own Blender scripts."""
     for name in ("SM_Island", "SM_Sea", "SM_Lighthouse", "SM_Lens", "SM_Flames", "SM_Rain", "SM_Shed", "SM_Mast",
-                 "SM_Hand", "SM_Steamer", "SM_FuseBox"):
+                 "SM_Hand", "SM_Steamer", "SM_FuseBox", "SM_FlareGun"):
         staging = ART + "/Staging/" + name
         import_file(os.path.join(SOURCE, "models", name + ".glb"), staging)
         meshes = assets_in(staging, "StaticMesh")

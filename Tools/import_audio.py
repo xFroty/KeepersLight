@@ -21,6 +21,10 @@ def is_loop(name):
 
 def main():
     files = sorted(glob.glob(os.path.join(SOURCE, "*.wav")))
+    # KEEPER_AUDIO_ONLY=name,name imports just those and leaves the rest untouched.
+    only = [name for name in os.environ.get("KEEPER_AUDIO_ONLY", "").split(",") if name]
+    if only:
+        files = [path for path in files if os.path.splitext(os.path.basename(path))[0] in only]
     if not files:
         raise RuntimeError("No sounds in %s; run Tools/make_sounds.py first" % SOURCE)
     tools = unreal.AssetToolsHelpers.get_asset_tools()

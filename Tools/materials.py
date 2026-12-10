@@ -383,6 +383,52 @@ def drowned_skin(folder, textures):
     return g.finish()
 
 
+def hide(folder, textures):
+    """The drowned's skin as the game drives it: tinted per breed, glowing as it burns, then falling apart."""
+    g = Graph(folder, "M_Hide", used_with_skeletal_mesh=True, two_sided=True, blend_mode=unreal.BlendMode.BLEND_MASKED)
+    uv = g.node(unreal.MaterialExpressionTextureCoordinate, u_tiling=3.0, v_tiling=3.0)
+    blotch = g.sample(textures("mossy_rock", "Diffuse"), "Diffuse", uv)
+    bumps = g.sample(textures("mossy_rock", "nor_dx"), "nor_dx", uv)
+    heat = g.scalar("Heat", 0.0)
+    gone = g.scalar("Dissolve", 0.0)
+    holes = NOISE + """
+float2 A = UV * 3.1;
+float V = N.n(A * 2.0) * 0.6 + N.n(A * 7.0) * 0.4;
+"""
+    g.to(g.custom("float L = dot(C, float3(0.3, 0.6, 0.1));"
+                  " return float3(0.011, 0.021, 0.018) * (0.3 + L * 5) * Tint * (1 - Heat * 0.7);",
+                  3, C=(blotch, "RGB"), Tint=g.vector("Tint", (1.0, 1.0, 1.0)), Heat=heat), P.MP_BASE_COLOR)
+    g.to(g.custom(holes + """
+float Cracks = pow(saturate(1 - abs(V - 0.5) * 5), 3);
+float Edge = Gone > 0 ? saturate(1 - abs(V - Gone) * 9) : 0;
+return float3(1.0, 0.22, 0.03) * (Cracks * Heat * 9 + Heat * Heat * 0.12 + Edge * 22);
+""", 3, UV=uv, Heat=heat, Gone=gone), P.MP_EMISSIVE_COLOR)
+    g.to(g.custom(holes + "return Gone <= 0 ? 1 : step(Gone, V);", 1, UV=uv, Gone=gone), P.MP_OPACITY_MASK)
+    g.to(g.custom("return normalize(float3(Map.xy * 0.7, Map.z));", 3, Map=(bumps, "RGB")), P.MP_NORMAL)
+    g.to(g.custom("return saturate(0.3 + C.g * 1.6);", 1, C=(blotch, "RGB")), P.MP_ROUGHNESS)
+    g.to(g.constant(0.25), P.MP_SPECULAR)
+    return g.finish()
+
+
+def blaze(folder):
+    """A flame of any colour: the red of a flare, the orange of burning fuel."""
+    g = Graph(folder, "M_Blaze", blend_mode=unreal.BlendMode.BLEND_ADDITIVE,
+              shading_model=unreal.MaterialShadingModel.MSM_UNLIT, two_sided=True)
+    color = g.custom(NOISE + """
+float H = saturate(1 - UV.y);
+float Along = (P.x + P.y) * 0.07;
+float Lick = N.n(float2(Along, P.z * 0.055 - Time * 4.3)) * 0.65 + N.n(float2(Along * 2.3, P.z * 0.13 - Time * 7.9)) * 0.35;
+float Side = abs(UV.x - 0.5 + (Lick - 0.5) * 0.3 * H) / ((1 - H) * 0.4 + 0.06);
+float Body = saturate(1 - Side * Side) * saturate(1.15 - H * 1.2 + (Lick - 0.5) * 1.4) * smoothstep(0.0, 0.1, H);
+float3 Hue = lerp(Color, Color + float3(0.5, 0.45, 0.35), saturate(Body * 1.7 - H * 0.7));
+return Hue * Body * Body * Intensity;
+""", 3, UV=g.node(unreal.MaterialExpressionTextureCoordinate), P=g.world_position(),
+        Time=g.node(unreal.MaterialExpressionTime), Color=g.vector("Color", (1.0, 0.08, 0.03)),
+        Intensity=g.scalar("Intensity", 6.0))
+    g.to(color, P.MP_EMISSIVE_COLOR)
+    return g.finish()
+
+
 def worn(folder, name, color, roughness, grain_cm, bump):
     """Cloth or leather: a flat colour broken up by noise, with a fine grain in the surface."""
     g = Graph(folder, name, two_sided=True)
@@ -496,4 +542,8 @@ def build(folder, texture_folder, shape):
         "ShipLights": glowing(folder, "M_ShipLights", (1.0, 0.66, 0.3), 45.0, shading_model=unlit),
         "Cable": worn(folder, "M_Cable", (0.012, 0.012, 0.012), 0.5, 0.6, 0.2),
         "FuseLamp": glowing(folder, "M_FuseLamp", (0.1, 1.0, 0.25), 0.0),
+        "FlareBody": make("FlareBody", "rusty_painted_metal", (0.75, 0.13, 0.02), Metallic=0.35, RoughScale=0.8),
+        # Not slots of any model: the game puts these on at run time.
+        "Hide": hide(folder, textures),
+        "Blaze": blaze(folder),
     }

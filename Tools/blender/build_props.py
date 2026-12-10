@@ -1087,7 +1087,52 @@ def fusebox():
     export("SM_FuseBox", [box])
 
 
+# --------------------------------------------------------------------------
+# The flare pistol in the keeper's left hand: barrel along +X, origin at the top
+# of the grip. The thumb lies on -Y, which Unreal turns to the player's side.
+def grip_x(z):
+    return -0.045 + (z + 0.028) * 0.32
+
+
+def flare_gun():
+    reset()
+    parts = [revolve("barrel", "FlareBody", [(0.021, 0.0), (0.021, 0.128), (0.0245, 0.134), (0.0245, 0.152),
+                                              (0.0165, 0.153), (0.0165, 0.09)], 20, (0.02, 0, 0.046), (1, 0, 0))]
+    parts.append(block("frame", "FlareBody", (0.085, 0.032, 0.045), (-0.005, 0, 0.039), bevel=0.008))
+    parts.append(block("hinge", "Metal", (0.016, 0.038, 0.016), (0.028, 0, 0.026), bevel=0.004))
+    parts.append(block("hammer", "Metal", (0.013, 0.012, 0.032), (-0.05, 0, 0.068),
+                       Matrix.Rotation(math.radians(-28), 3, "Y"), bevel=0.004))
+    parts.append(block("sight", "Metal", (0.008, 0.004, 0.009), (0.162, 0, 0.073), bevel=0.001))
+    lean = Matrix.Rotation(math.radians(18), 3, "Y")
+    parts.append(block("grip", "Wood", (0.036, 0.03, 0.108), (-0.045, 0, -0.03), lean, bevel=0.01))
+    parts.append(tube("guard", "Metal", smooth_path([(0.036, 0, 0.018), (0.035, 0, -0.003), (0.019, 0, -0.014),
+                                                     (-0.002, 0, -0.012), (-0.018, 0, 0.0)], 4), 0.0028, 8))
+    parts.append(rod("trigger", "Metal", (0.013, 0, 0.018), (0.006, 0, -0.003), 0.0032, 8))
+
+    # A gloved left hand closed round the grip.
+    parts.append(block("palm", "Glove", (0.044, 0.056, 0.088), (-0.071, 0.002, -0.032), lean, bevel=0.019, segments=3))
+    for index, radius in enumerate((0.0108, 0.0101, 0.0091)):
+        z = -0.019 - index * 0.022
+        x = grip_x(z)
+        parts.append(tube("finger", "Glove", smooth_path(
+            [(x - 0.02, 0.024, z), (x + 0.012, 0.026, z), (x + 0.028, 0.008, z - 0.002),
+             (x + 0.024, -0.015, z - 0.004), (x + 0.004, -0.025, z - 0.005)], 5), radius, 10))
+    parts.append(tube("index", "Glove", smooth_path(
+        [(-0.062, 0.022, 0.004), (-0.025, 0.026, 0.008), (0.002, 0.018, 0.006), (0.012, 0.004, 0.003)], 5), 0.0098, 10))
+    parts.append(tube("thumb", "Glove", smooth_path(
+        [(-0.074, -0.026, -0.012), (-0.05, -0.031, 0.014), (-0.022, -0.026, 0.028), (-0.004, -0.021, 0.033)], 5), 0.0115, 10))
+    parts.append(tube("wrist", "Glove", [(-0.082, 0.002, -0.045), (-0.132, 0.008, -0.078)], 0.031, 16))
+    parts.append(tube("cuff", "SleeveTrim", [(-0.124, 0.007, -0.073), (-0.152, 0.011, -0.091)], 0.044, 18))
+    parts.append(tube("sleeve", "Sleeve", smooth_path(
+        [(-0.147, 0.01, -0.088), (-0.235, 0.028, -0.14), (-0.37, 0.07, -0.205)], 6), 0.048, 18))
+
+    gun = join("SM_FlareGun", parts)
+    smart_uv(gun)
+    export("SM_FlareGun", [gun])
+
+
 hand()
 steamer()
 fusebox()
+flare_gun()
 print("PROPS DONE")
