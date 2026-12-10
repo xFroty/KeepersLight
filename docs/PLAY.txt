@@ -1,0 +1,31 @@
+KEEPER'S LIGHT
+Three nights. One lamp. Something in the water that cannot bear the light.
+
+Run KeepersLight.exe.
+
+THE JOB
+By day, gather wood, fuel and scrap. Three scrap repair the generator beside the
+shed, fuel fills its tank, wood feeds the three barrel fires. Done early? Rest by
+the radio in the shed.
+
+By night, the drowned will not step into light: your torch, a burning barrel, the
+floodlights. Catch one in the beam and it backs off for a few seconds. Lightning
+trips the breaker on the tower wall and seawater stalls the generator. If the
+great lamp stays dark too long, the ship strikes.
+
+CONTROLS
+WASD, mouse    move and look
+Shift          run
+Space          jump
+E              take and use; hold to repair, crank, reset and rest
+F, right mouse torch
+Esc or P       pause and settings
+R              try again after the run ends
+
+IF IT WILL NOT START
+You need 64-bit Windows 10 or 11 and a DirectX 12 graphics card. If Windows says a
+component is missing, run Engine\Extras\Redist\en-us\vc_redist.x64.exe.
+
+If it runs slowly, lower Graphics quality in Settings.
+
+Source code: https://github.com/xFroty/KeepersLight

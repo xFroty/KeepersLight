@@ -40,11 +40,13 @@ Settings cover mouse sensitivity, invert Y, volume, field of view, brightness, g
 3. Open `KeepersLight.uproject` and let Unreal build the module.
 4. Press *Play*, or run the editor with `-game`.
 
-To make a standalone Windows build:
+To make the standalone Windows build and zip it for players:
 
 ```
-"<UE_5.8>\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="<full path>\KeepersLight.uproject" -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -prereqs -archive -archivedirectory="<output folder>"
+powershell -File Tools\package.ps1 -Engine "<path to UE_5.8>"
 ```
+
+The zip lands in `..\KeepersLight-Builds\Shipping`, next to the project folder.
 
 ## Tests
 
