@@ -49,7 +49,11 @@ void FKeeperSettings::FitQualityOnce() const
 	}
 	UGameUserSettings* Video = GEngine->GetGameUserSettings();
 	Video->RunHardwareBenchmark();
+	// No tearing, and the card is not run flat out drawing frames nobody sees.
+	Video->SetVSyncEnabled(true);
 	Video->ApplyHardwareBenchmarkResults();
+	Video->ApplyNonResolutionSettings();
+	Video->SaveSettings();
 	GConfig->SetBool(Section, TEXT("QualityFitted"), true, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }

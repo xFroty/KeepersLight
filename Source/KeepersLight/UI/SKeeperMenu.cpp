@@ -279,6 +279,17 @@ TSharedRef<SWidget> SKeeperMenu::MakeSettings()
 					Video->ApplyResolutionSettings(false);
 				})
 		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f)
+		[
+			MakeChoice(INVTEXT("Vertical sync"),
+				[] { return FString(GEngine->GetGameUserSettings()->IsVSyncEnabled() ? TEXT("On") : TEXT("Off")); },
+				[]
+				{
+					UGameUserSettings* Video = GEngine->GetGameUserSettings();
+					Video->SetVSyncEnabled(!Video->IsVSyncEnabled());
+					Video->ApplyNonResolutionSettings();
+				})
+		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 34.f, 0.f, 0.f)
 		[
 			MakeButton(INVTEXT("BACK"), [this]

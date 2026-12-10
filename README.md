@@ -31,7 +31,7 @@ It uses Lumen and Nanite, so it wants a DirectX 12 graphics card. It is develope
 | Esc or P | Pause, settings |
 | R | Try again after the run ends |
 
-Settings cover mouse sensitivity, invert Y, volume, field of view, brightness, graphics quality and window mode. A whole run takes about a quarter of an hour.
+Settings cover mouse sensitivity, invert Y, volume, field of view, brightness, graphics quality, window mode and vertical sync. Switching to another window pauses the game. A whole run takes about a quarter of an hour.
 
 ## Building from source
 
