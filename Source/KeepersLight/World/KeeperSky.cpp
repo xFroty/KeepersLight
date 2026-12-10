@@ -8,9 +8,11 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Game/KeeperGameState.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Player/KeeperSettings.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -78,6 +80,17 @@ AKeeperSky::AKeeperSky()
 	Rain->SetUsingAbsoluteLocation(true);
 	Rain->SetVisibility(false);
 
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ball(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Heavens(TEXT("/Game/KeepersLight/Art/Effects/M_Sky.M_Sky"));
+	DomeMaterial = Heavens.Object;
+	Dome = KeeperArt::AddEffect(this, TEXT("Dome"), Ball.Object);
+	Dome->SetMaterial(0, DomeMaterial);
+	// Twenty kilometres round: beyond the clouds' floor and far beyond the sea.
+	Dome->SetRelativeScale3D(FVector(40000.f));
+	Dome->bAffectDistanceFieldLighting = false;
+	Dome->bVisibleInRayTracing = false;
+	Dome->bReceivesDecals = false;
+
 	static ConstructorHelpers::FObjectFinder<UMaterialParameterCollection> WeatherValues(
 		TEXT("/Game/KeepersLight/Art/Materials/MPC_Weather.MPC_Weather"));
 	Weather = WeatherValues.Object;
@@ -96,9 +109,18 @@ void AKeeperSky::OnConstruction(const FTransform& Transform)
 	Settings.bOverride_MotionBlurAmount = true;
 	Settings.MotionBlurAmount = 0.1f;
 	Settings.bOverride_VignetteIntensity = true;
-	Settings.VignetteIntensity = 0.55f;
+	Settings.VignetteIntensity = 0.48f;
 	Settings.bOverride_BloomIntensity = true;
-	Settings.BloomIntensity = 0.9f;
+	Settings.BloomIntensity = 1.05f;
+	// Lifts the shadows and holds back the flames, each in its own part of the picture.
+	Settings.bOverride_LocalExposureShadowContrastScale = true;
+	Settings.bOverride_LocalExposureHighlightContrastScale = true;
+	Settings.bOverride_LocalExposureDetailStrength = true;
+	Settings.LocalExposureDetailStrength = 1.15f;
+	Settings.bOverride_SceneFringeIntensity = true;
+	Settings.SceneFringeIntensity = 0.3f;
+	Settings.bOverride_ColorGainShadows = true;
+	Settings.bOverride_ColorGainHighlights = true;
 	Settings.bOverride_FilmGrainIntensity = true;
 	Settings.FilmGrainIntensity = 0.18f;
 	Settings.bOverride_ColorContrast = true;
@@ -111,6 +133,7 @@ void AKeeperSky::OnConstruction(const FTransform& Transform)
 void AKeeperSky::BeginPlay()
 {
 	Super::BeginPlay();
+	DomeLook = Dome->CreateDynamicMaterialInstance(0, DomeMaterial);
 	Sounds.Append(KeeperAudio::LoadAll());
 	WindSound = KeeperAudio::Loop(RootComponent, TEXT("amb_wind"));
 	SeaSound = KeeperAudio::Loop(RootComponent, TEXT("amb_sea"));
@@ -200,6 +223,7 @@ void AKeeperSky::UpdateWeather(const FKeeperClock& Clock, float DayAmount, float
 	const int32 Worse = FMath::Clamp(Clock.DayNumber - 1, 0, 2);
 	const float RainAmount = Night * (0.55f + 0.22f * Worse);
 	const float Storm = Night * 0.5f * Worse;
+	Gale = Storm;
 
 	Wetness = FMath::Clamp(Wetness + DeltaSeconds * (RainAmount > 0.15f ? 1.f / SoakSeconds : -1.f / DrySeconds), 0.f, 1.f);
 
@@ -242,20 +266,39 @@ float AKeeperSky::UpdateLightning(const FKeeperClock& Clock, float DayAmount, fl
 void AKeeperSky::Apply(float DayAmount, float SunProgress, float Flash)
 {
 	// The sun crosses from east to west and sinks below the sea at dusk.
-	const float Height = FMath::Lerp(-8.f, 32.f, DayAmount);
+	const float Height = FMath::Lerp(-8.f, 27.f, DayAmount);
 	Sun->SetRelativeRotation(FRotator(-Height, FMath::Lerp(-70.f, 70.f, SunProgress), 0.f));
 	Sun->SetIntensity(SunLux * DayAmount);
 
 	// Lightning borrows the moon: a hard white light for a fraction of a second.
 	Moon->SetIntensity(MoonLux * (1.f - DayAmount) + LightningLux * Flash);
-	Moon->SetLightColor(FMath::Lerp(FLinearColor(0.19f, 0.31f, 0.72f), FLinearColor(0.75f, 0.82f, 1.f), Flash));
+	Moon->SetLightColor(FMath::Lerp(FLinearColor(0.27f, 0.42f, 0.78f), FLinearColor(0.75f, 0.82f, 1.f), Flash));
+
+	// By night the sky gives next to no fill of its own, so it is turned up to model the dark.
+	SkyLight->SetIntensity(FMath::Lerp(2.6f, 1.f, DayAmount));
+	if (DomeLook)
+	{
+		DomeLook->SetScalarParameterValue(TEXT("Night"), 1.f - DayAmount);
+		DomeLook->SetScalarParameterValue(TEXT("Storm"), Gale);
+		const FVector Up = -Moon->GetForwardVector();
+		DomeLook->SetVectorParameterValue(TEXT("MoonDirection"), FLinearColor(Up.X, Up.Y, Up.Z));
+	}
 
 	const FLinearColor Mist = FMath::Lerp(
-		FLinearColor(0.004f, 0.007f, 0.015f), FLinearColor(0.16f, 0.19f, 0.23f), DayAmount);
+		FLinearColor(0.006f, 0.012f, 0.026f), FLinearColor(0.19f, 0.21f, 0.24f), DayAmount);
 	Fog->SetFogInscatteringColor(Mist + FLinearColor(0.12f, 0.14f, 0.2f) * Flash);
 
-	const float Saturation = FMath::Lerp(0.8f, 0.95f, DayAmount);
+	const float Saturation = FMath::Lerp(0.88f, 1.06f, DayAmount);
 	Look->Settings.ColorSaturation = FVector4(Saturation, Saturation, Saturation, 1.f);
+
+	// Cold shadows against warm light at night; a little gold over everything by day.
+	const FVector4 Cold(0.86, 0.97, 1.18, 1.0);
+	const FVector4 Even(1.0, 1.0, 1.0, 1.0);
+	Look->Settings.ColorGainShadows = FMath::Lerp(Cold, Even, static_cast<double>(DayAmount));
+	Look->Settings.ColorGainHighlights = FMath::Lerp(FVector4(1.08, 1.0, 0.9, 1.0), FVector4(1.07, 1.01, 0.93, 1.0),
+		static_cast<double>(DayAmount));
+	Look->Settings.LocalExposureShadowContrastScale = FMath::Lerp(0.72f, 0.85f, DayAmount);
+	Look->Settings.LocalExposureHighlightContrastScale = 0.82f;
 
 	// Dusk, dawn and the title screen keep the darker exposure.
 	Lifted = FMath::GetMappedRangeValueClamped(FVector2D(0.4f, 1.f), FVector2D(0.f, 1.f), DayAmount);

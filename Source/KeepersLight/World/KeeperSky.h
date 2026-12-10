@@ -7,6 +7,8 @@
 class UAudioComponent;
 class USoundBase;
 class UDirectionalLightComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UExponentialHeightFogComponent;
 class UMaterialParameterCollection;
 class UPostProcessComponent;
@@ -71,6 +73,16 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Rain;
 
+	/** The sky behind the clouds: atmosphere by day, stars and moon by night. */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> Dome;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> DomeMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> DomeLook;
+
 	UPROPERTY()
 	TObjectPtr<UMaterialParameterCollection> Weather;
 
@@ -85,10 +97,10 @@ private:
 	float Lifted = 0.f;
 
 	UPROPERTY(EditAnywhere, Category = "Sky")
-	float SunLux = 6.f;
+	float SunLux = 8.5f;
 
 	UPROPERTY(EditAnywhere, Category = "Sky")
-	float MoonLux = 1.3f;
+	float MoonLux = 2.1f;
 
 	UPROPERTY(EditAnywhere, Category = "Sky")
 	float LightningLux = 5.f;
@@ -111,6 +123,9 @@ private:
 
 	/** Seconds since the run was won, for the sunrise over the ending. */
 	float SinceWon = 0.f;
+
+	/** How hard it is blowing, 0 to 1; the clouds hide the stars as it rises. */
+	float Gale = 0.f;
 
 	/** How wet the island is; it soaks up quickly and dries slowly. */
 	float Wetness = 0.f;
