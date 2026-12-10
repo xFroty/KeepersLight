@@ -7,6 +7,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
+#include "Engine/UserInterfaceSettings.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Game/KeeperGameMode.h"
@@ -33,6 +34,8 @@
 
 namespace
 {
+	/** The playing HUD is drawn a little smaller than the menus. */
+	constexpr float HudSize = 0.82f;
 	const FVector TowerView(900.f, 0.f, 1000.f);
 	constexpr float TitleDistance = 4600.f;
 	constexpr float TitleHeight = 900.f;
@@ -78,7 +81,7 @@ void AKeeperHUD::BeginPlay()
 	}
 	if (GEngine && GEngine->GameViewport)
 	{
-		Overlay = Scaled(SNew(SKeeperHud, this));
+		Overlay = Scaled(SNew(SKeeperHud, this), HudSize);
 		// Clicks must pass through to the game.
 		Overlay->SetVisibility(EVisibility::HitTestInvisible);
 		GEngine->GameViewport->AddViewportWidgetContent(Overlay.ToSharedRef(), 1);
@@ -124,17 +127,21 @@ void AKeeperHUD::EndPlay(const EEndPlayReason::Type Reason)
 	Super::EndPlay(Reason);
 }
 
-TSharedRef<SWidget> AKeeperHUD::Scaled(const TSharedRef<SWidget>& Content) const
+TSharedRef<SWidget> AKeeperHUD::Scaled(const TSharedRef<SWidget>& Content, float Size) const
 {
 	return SNew(SDPIScaler)
-		.DPIScale_Lambda([]
+		.DPIScale_Lambda([Size]
 		{
-			FVector2D Size(1920.f, 1080.f);
+			FVector2D View(1920.f, 1080.f);
 			if (GEngine && GEngine->GameViewport)
 			{
-				GEngine->GameViewport->GetViewportSize(Size);
+				GEngine->GameViewport->GetViewportSize(View);
 			}
-			return FMath::Max(0.5f, static_cast<float>(FMath::Min(Size.X / 1920.0, Size.Y / 1080.0)));
+			const float Fit = FMath::Max(0.5f, static_cast<float>(FMath::Min(View.X / 1920.0, View.Y / 1080.0)));
+			// The engine already scales whatever sits in the viewport by a curve of its own; take that back out.
+			const float Curve = GetDefault<UUserInterfaceSettings>()->GetDPIScaleBasedOnSize(
+				FIntPoint(FMath::RoundToInt(View.X), FMath::RoundToInt(View.Y)));
+			return Size * Fit / FMath::Max(0.1f, Curve);
 		})
 		[
 			Content

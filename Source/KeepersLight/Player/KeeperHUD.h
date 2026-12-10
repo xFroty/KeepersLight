@@ -72,8 +72,8 @@ private:
 	void DrawFight(const AKeeperCharacter& Player, float UI);
 	/** The two gradients the interface is shaded with. */
 	void MakeShading();
-	/** Wraps a widget so it keeps its proportions at any resolution. */
-	TSharedRef<SWidget> Scaled(const TSharedRef<SWidget>& Content) const;
+	/** Wraps a widget so it keeps its proportions at any resolution. Size shrinks or grows it. */
+	TSharedRef<SWidget> Scaled(const TSharedRef<SWidget>& Content, float Size = 1.f) const;
 
 	TSharedPtr<SWidget> Overlay;
 	TSharedPtr<SWidget> Menu;
