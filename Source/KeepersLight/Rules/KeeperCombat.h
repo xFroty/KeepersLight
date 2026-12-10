@@ -21,6 +21,11 @@ namespace KeeperCombatRules
 	/** A barrel that a flare is shot into goes up all at once. */
 	constexpr float FireBurstDamage = 140.f;
 	constexpr float FireBurstRadius = 650.f;
+	/** A drum of lamp spirit going up: what it does to them, and to a keeper standing too close. */
+	constexpr float KegDamage = 600.f;
+	constexpr float KegRadius = 750.f;
+	constexpr float KegHurt = 45.f;
+	constexpr float KegHurtRadius = 500.f;
 
 	/** Whether something moving from From to To comes within Radius of the axis Low to High. */
 	inline bool Passes(const FVector& From, const FVector& To, const FVector& Low, const FVector& High, float Radius)

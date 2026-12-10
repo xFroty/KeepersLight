@@ -24,6 +24,8 @@ LIGHTHOUSE = (900, 0)
 GENERATOR = (250, -520)
 SHED = shape.SHED
 LAMPS = [(-900, 900), (-1500, -800), (400, 1800)]
+# Drums of lamp spirit on the ways up from the sea, and one by the generator.
+KEGS = [(700, -480), (-1750, 120), (-100, -1500), (1550, -750), (-250, 1800), (1650, 300)]
 START = (-700, 0)
 PICKUPS = {
     "WOOD": [(-1100, 300), (-300, 1300), (-2200, 600), (-1800, -1400), (600, -1700),
@@ -48,7 +50,7 @@ def polar(angle, radius):
 
 
 def key_points():
-    return [LIGHTHOUSE, GENERATOR, START] + LAMPS + TEST_SPOTS + [p for group in PICKUPS.values() for p in group]
+    return [LIGHTHOUSE, GENERATOR, START] + LAMPS + KEGS + TEST_SPOTS + [p for group in PICKUPS.values() for p in group]
 
 
 def clear_of(x, y, points, distance):
@@ -130,6 +132,8 @@ def gameplay(level):
     level.spawn("KeeperRadio", "Radio", 400, -775, shape.height(400, -775) + 48)
     for index, (x, y) in enumerate(LAMPS):
         level.spawn("KeeperLamp", "FireBarrel%d" % (index + 1), x, y, shape.height(x, y) - 3)
+    for index, (x, y) in enumerate(KEGS):
+        level.spawn("KeeperKeg", "Keg%d" % (index + 1), x, y, shape.height(x, y) - 3, yaw=(index * 131) % 360)
     for kind, positions in PICKUPS.items():
         for index, (x, y) in enumerate(positions):
             pickup = level.spawn("KeeperPickup", "%s%d" % (kind.title(), index + 1), x, y,
@@ -159,7 +163,7 @@ def dressing(level):
     for part in parts_of("Lantern_01"):
         level.mesh(part, (SHED[0] - 160, SHED[1] + 40, ground(*SHED) + 91), yaw=75, collide=False)
 
-    level.rest(scan("Barrel_01"), 470, -770, yaw=20, sink=0.02)
+    level.rest(scan("barrel_03"), 470, -770, yaw=20, sink=0.02)
     level.rest(scan("barrel_03"), 540, -720, yaw=140, sink=0.02)
     level.rest(scan("barrel_03"), 575, -815, yaw=60, sink=0.02)
     for part in parts_of("wooden_crate_01"):

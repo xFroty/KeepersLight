@@ -52,4 +52,5 @@ private:
 	int32 Held = 0;
 	/** The one the beam is being tried on. */
 	TWeakObjectPtr<AKeeperCreature> Prey;
+	TWeakObjectPtr<class AKeeperKeg> Keg;
 };

@@ -18,6 +18,7 @@
 #include "UnrealClient.h"
 #include "World/KeeperFuseBox.h"
 #include "World/KeeperGenerator.h"
+#include "World/KeeperKeg.h"
 #include "World/KeeperLamp.h"
 #include "World/KeeperLighthouse.h"
 #include "World/KeeperPickup.h"
@@ -110,6 +111,7 @@ void UKeeperSmokeTest::BuildSteps()
 		Check(FindAll<AKeeperGenerator>(GetWorld()).Num() == 1, TEXT("The map has one generator"));
 		Check(!FindAll<AKeeperLamp>(GetWorld()).IsEmpty(), TEXT("The map has fire barrels"));
 		Check(FindAll<AKeeperFuseBox>(GetWorld()).Num() == 1, TEXT("The map has the breaker box"));
+		Check(FindAll<AKeeperKeg>(GetWorld()).Num() == 6, TEXT("The map has the kegs"));
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStormDamage = false;
 		Shot(TEXT("day"));
 	});
@@ -339,6 +341,33 @@ void UKeeperSmokeTest::BuildSteps()
 	{
 		Check(FindAll<AKeeperLamp>(GetWorld())[1]->IsBurning(), TEXT("A flare lights the barrel"));
 		Check(!Prey.IsValid() || Prey->IsDead(), TEXT("The burst takes the one beside it"));
+	});
+
+	// A keg takes everything round it.
+	Add(0.5f, [this]
+	{
+		// The westernmost one, away from the lamps.
+		TArray<AKeeperKeg*> Kegs = FindAll<AKeeperKeg>(GetWorld());
+		Kegs.Sort([](const AKeeperKeg& A, const AKeeperKeg& B) { return A.GetActorLocation().X < B.GetActorLocation().X; });
+		Keg = Kegs[0];
+		Stand(Keg->GetActorLocation() + FVector(-900.f, 0.f, 130.f));
+		const FVector At = Keg->GetActorLocation() + FVector(250.f, 150.f, 130.f);
+		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(&At);
+		Player()->AddFlares(3);
+	});
+	Add(2.2f, [this]
+	{
+		LookAt(Keg->GetActorLocation() + FVector(0.f, 0.f, 55.f));
+		HealthBefore = Player()->GetHealth();
+		Player()->FireFlare();
+	});
+	Add(0.45f, [this] { Shot(TEXT("keg")); });
+	Add(0.8f, [this]
+	{
+		Check(!Keg->IsFull(), TEXT("A flare sets the keg off"));
+		Check(!Prey.IsValid() || Prey->IsDead(), TEXT("The blast takes the one beside it"));
+		Check(Player()->GetHealth() >= HealthBefore, TEXT("Nine metres off is far enough"));
+		Shot(TEXT("keg_fire"));
 	});
 
 	// The storm takes the power away and the keeper brings it back.

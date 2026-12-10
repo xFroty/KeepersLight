@@ -13,6 +13,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "World/KeeperArt.h"
 #include "World/KeeperAudio.h"
+#include "World/KeeperKeg.h"
 #include "World/KeeperLamp.h"
 #include "World/KeeperLightSource.h"
 
@@ -148,6 +149,16 @@ void AKeeperFlare::Strike(const FVector& From, const FVector& To)
 		}
 	}
 
+	for (TActorIterator<AKeeperKeg> It(GetWorld()); It; ++It)
+	{
+		const FVector Foot = It->GetActorLocation();
+		if (bFlying && It->IsFull() && KeeperCombatRules::Passes(From, To, Foot, Foot + FVector(0.f, 0.f, 100.f), 50.f))
+		{
+			It->Light();
+			Destroy();
+			return;
+		}
+	}
 	for (TActorIterator<AKeeperLamp> It(GetWorld()); It; ++It)
 	{
 		const FVector Foot = It->GetActorLocation();
