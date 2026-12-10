@@ -33,6 +33,8 @@ public:
 
 	/** One of them has been destroyed. */
 	void NoteDeath(AKeeperCreature& Creature);
+	void NoteKeg() { ++KegsBlown; }
+	int32 GetKegsBlown() const { return KegsBlown; }
 
 	int32 GetBurned() const { return Burned; }
 
@@ -81,5 +83,6 @@ private:
 	TArray<FArrival> Arrivals;
 	FVector Landing = FVector::ZeroVector;
 	float LandingNews = 0.f;
+	int32 KegsBlown = 0;
 	int32 Burned = 0;
 };

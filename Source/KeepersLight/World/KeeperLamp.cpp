@@ -5,6 +5,7 @@
 #include "Creature/KeeperCreature.h"
 #include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
+#include "Kismet/GameplayStatics.h"
 #include "Player/KeeperCharacter.h"
 #include "Rules/KeeperCombat.h"
 #include "World/KeeperArt.h"
@@ -69,7 +70,9 @@ void AKeeperLamp::Tick(float DeltaSeconds)
 	{
 		// Wind and rain strip a fire faster every night.
 		const float Hunger = 1.f + 0.18f * (State->GetClock().DayNumber - 1);
-		BurnSeconds = FMath::Max(0.f, BurnSeconds - DeltaSeconds * Hunger);
+		const AKeeperCharacter* Keeper = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+		const float Tinder = Keeper && Keeper->Has(EKeeperUpgrade::DryTinder) ? KeeperUpgradeRules::TinderBurn : 1.f;
+		BurnSeconds = FMath::Max(0.f, BurnSeconds - DeltaSeconds * Hunger / Tinder);
 
 		if (const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>())
 		{

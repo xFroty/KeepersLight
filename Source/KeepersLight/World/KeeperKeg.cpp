@@ -99,8 +99,9 @@ void AKeeperKeg::Explode()
 	const FVector Here = GetActorLocation();
 	KeeperAudio::PlayAt(this, TEXT("explosion"), Here, 1.f, FMath::FRandRange(0.92f, 1.08f), 9000.f);
 
-	if (const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>())
+	if (AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>())
 	{
+		Mode->NoteKeg();
 		const TArray<TObjectPtr<AKeeperCreature>> Ashore = Mode->GetCreatures();
 		for (AKeeperCreature* Creature : Ashore)
 		{

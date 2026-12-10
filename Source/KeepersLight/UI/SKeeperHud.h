@@ -31,6 +31,8 @@ private:
 	TSharedRef<SWidget> MakeStock();
 	TSharedRef<SWidget> MakeCentre();
 	TSharedRef<SWidget> MakeRadio();
+	/** The upgrades laid out at dawn, until one is taken. */
+	TSharedRef<SWidget> MakeOffer();
 	/** The controls, shown briefly the first day and night. */
 	TSharedRef<SWidget> MakeKeys();
 	TSharedRef<SWidget> MakeEnding();

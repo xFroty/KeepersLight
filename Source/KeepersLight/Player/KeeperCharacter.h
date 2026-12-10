@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Rules/KeeperUpgrades.h"
 #include "KeeperCharacter.generated.h"
 
 class UAudioComponent;
@@ -65,6 +66,15 @@ public:
 	int32 GetFlares() const { return Flares; }
 	int32 GetFlareCapacity() const { return FlareCapacity; }
 	void AddFlares(int32 Count);
+	int32 GetFlaresFired() const { return FlaresFired; }
+
+	/** Lays out a choice of upgrades; it waits until one is taken. */
+	void OfferUpgrade();
+	/** What is on offer now, empty when nothing is. */
+	const TArray<EKeeperUpgrade>& GetOffer() const { return Offered; }
+	/** Takes the offered upgrade at this place, counting from 0. */
+	void ChooseUpgrade(int32 Index);
+	bool Has(EKeeperUpgrade Upgrade) const { return (Upgrades & (1u << static_cast<int32>(Upgrade))) != 0; }
 
 	/** The held beam: narrow, fierce and hungry. It burns what it is on. */
 	void StartFocus();
@@ -170,6 +180,12 @@ private:
 	int32 Resources[3] = { 0, 0, 0 };
 	int32 Flares = 3;
 	int32 FlareCapacity = 6;
+	int32 FlaresFired = 0;
+	/** One bit for each upgrade taken, how many choices are still owed and what is laid out. */
+	uint32 Upgrades = 0;
+	int32 Owed = 0;
+	TArray<EKeeperUpgrade> Offered;
+	FRandomStream Luck;
 	/** Time until the pistol can fire again, and how far it is still kicked back. */
 	float Reload = 0.f;
 	float Kick = 0.f;

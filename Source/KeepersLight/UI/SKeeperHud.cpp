@@ -79,6 +79,8 @@ void SKeeperHud::Construct(const FArguments& Args, AKeeperHUD* InOwner)
 		[ MakeRadio() ]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 46.f)
 		[ MakeKeys() ]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(44.f, 0.f)
+		[ MakeOffer() ]
 
 		// Fade in from black.
 		+ SOverlay::Slot()
@@ -458,6 +460,52 @@ TSharedRef<SWidget> SKeeperHud::MakeRadio()
 		];
 }
 
+TSharedRef<SWidget> SKeeperHud::MakeOffer()
+{
+	TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
+		[
+			SNew(STextBlock).Font(Title(16.f, 300)).ColorAndOpacity(Amber).Text(INVTEXT("WASHED UP AT DAWN  -  TAKE ONE"))
+		];
+	for (int32 Index = 0; Index < KeeperUpgradeRules::Choices; ++Index)
+	{
+		auto Offered = [this, Index](const TCHAR* (*Words)(EKeeperUpgrade))
+		{
+			const AKeeperCharacter* Keeper = Player();
+			return Keeper && Keeper->GetOffer().IsValidIndex(Index) ? FString(Words(Keeper->GetOffer()[Index])) : FString();
+		};
+		Rows->AddSlot().AutoHeight().Padding(0.f, 6.f)
+		[
+			SNew(SVerticalBox)
+			.Visibility_Lambda([this, Index]
+			{
+				return Player() && Player()->GetOffer().IsValidIndex(Index) ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+			})
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				Label(Title(20.f, 150), Ivory, [Offered, Index]
+				{
+					return FString::Printf(TEXT("[%d]   %s"), Index + 1, *Offered(&KeeperUpgradeRules::Name));
+				})
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f)
+			[
+				Label(Body(19.f), Dim, [Offered] { return Offered(&KeeperUpgradeRules::Effect); })
+			]
+		];
+	}
+	return SNew(SBorder)
+		.BorderImage(White())
+		.BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.6f))
+		.Padding(FMargin(24.f, 18.f))
+		.Visibility_Lambda([this]
+		{
+			return PlayingVisibility() != EVisibility::Collapsed && Player() && Player()->GetOffer().Num() > 0
+				? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+		})
+		[ Rows ];
+}
+
 TSharedRef<SWidget> SKeeperHud::MakeEnding()
 {
 	return SNew(SBorder)
@@ -505,6 +553,17 @@ TSharedRef<SWidget> SKeeperHud::MakeEnding()
 					return Game->GetLoss() == EKeeperLoss::Wreck
 						? FString(TEXT("The lamp stayed dark too long. She struck on the skerries."))
 						: FString(TEXT("In the morning they found the lamp cold and the door open."));
+				})
+			]
+			// What it cost them.
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 22.f, 0.f, 0.f)
+			[
+				Label(Title(18.f, 200), Amber, [this]
+				{
+					const AKeeperGameMode* Mode = Owner.IsValid() ? Owner->GetWorld()->GetAuthGameMode<AKeeperGameMode>() : nullptr;
+					const AKeeperCharacter* Keeper = Player();
+					return Mode && Keeper ? FString::Printf(TEXT("DROWNED BURNED  %d          FLARES FIRED  %d          KEGS BLOWN  %d"),
+						Mode->GetBurned(), Keeper->GetFlaresFired(), Mode->GetKegsBlown()) : FString();
 				})
 			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 46.f, 0.f, 0.f)

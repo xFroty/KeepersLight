@@ -12,6 +12,7 @@
 #include "Creature/KeeperCreature.h"
 #include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
+#include "KeepersLight.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
@@ -163,6 +164,7 @@ void AKeeperCharacter::BeginPlay()
 		}
 	}
 	FKeeperSettings::Get().ApplyVolume(GetWorld());
+	Luck.GenerateNewSeed();
 }
 
 void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
@@ -218,6 +220,12 @@ void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	UInputAction* FireAction = MakeButton({ EKeys::LeftMouseButton });
 	UInputAction* RestartAction = MakeButton({ EKeys::R });
 	UInputAction* PauseAction = MakeButton({ EKeys::Escape, EKeys::P });
+	const FKey OfferKeys[] = { EKeys::One, EKeys::Two, EKeys::Three };
+	UInputAction* ChooseActions[KeeperUpgradeRules::Choices];
+	for (int32 Index = 0; Index < KeeperUpgradeRules::Choices; ++Index)
+	{
+		ChooseActions[Index] = MakeButton({ OfferKeys[Index] });
+	}
 
 	if (const APlayerController* PlayerController = Cast<APlayerController>(GetController()))
 	{
@@ -243,6 +251,10 @@ void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Enhanced->BindAction(FireAction, ETriggerEvent::Started, this, &AKeeperCharacter::FireFlare);
 	Enhanced->BindAction(RestartAction, ETriggerEvent::Started, this, &AKeeperCharacter::PlayAgain);
 	Enhanced->BindAction(PauseAction, ETriggerEvent::Started, this, &AKeeperCharacter::Pause);
+	for (int32 Index = 0; Index < KeeperUpgradeRules::Choices; ++Index)
+	{
+		Enhanced->BindAction(ChooseActions[Index], ETriggerEvent::Started, this, &AKeeperCharacter::ChooseUpgrade, Index);
+	}
 }
 
 void AKeeperCharacter::Tick(float DeltaSeconds)
@@ -310,6 +322,10 @@ void AKeeperCharacter::Hurt(float Damage, const FVector& From)
 	{
 		return;
 	}
+	if (Has(EKeeperUpgrade::Oilskin))
+	{
+		Damage *= KeeperUpgradeRules::OilskinDamage;
+	}
 	Health = FMath::Max(0.f, Health - Damage);
 	HurtFlash = 1.f;
 	HurtFrom = From;
@@ -373,10 +389,11 @@ void AKeeperCharacter::UpdateBeam(float DeltaSeconds)
 {
 	const bool bBeam = IsFocusing();
 	Focus = FMath::FInterpTo(Focus, bBeam ? 1.f : 0.f, DeltaSeconds, 14.f);
-	Flashlight->SetInnerConeAngle(FMath::Lerp(TorchInner, BeamInner, Focus));
-	Flashlight->SetOuterConeAngle(FMath::Lerp(TorchOuter, BeamOuter, Focus));
+	const float Lens = Has(EKeeperUpgrade::WiderLens) ? KeeperUpgradeRules::LensWiden : 1.f;
+	Flashlight->SetInnerConeAngle(FMath::Lerp(TorchInner, BeamInner, Focus) * Lens);
+	Flashlight->SetOuterConeAngle(FMath::Lerp(TorchOuter, BeamOuter, Focus) * Lens);
 	// The narrow beam only keeps off what it is actually on.
-	FlashlightZone->HalfAngle = bBeam ? BeamZoneAngle : TorchZoneAngle;
+	FlashlightZone->HalfAngle = (bBeam ? BeamZoneAngle : TorchZoneAngle) * Lens;
 	FlashlightZone->Radius = bBeam ? KeeperCombatRules::BeamRange : TorchZoneRadius;
 	BurnFeedback = FMath::Max(0.f, BurnFeedback - DeltaSeconds * 6.f);
 
@@ -388,6 +405,8 @@ void AKeeperCharacter::UpdateBeam(float DeltaSeconds)
 	}
 	const FVector Eye = Camera->GetComponentLocation();
 	const FVector Aim = GetControlRotation().Vector();
+	const float Spread = KeeperCombatRules::BeamSpread * Lens;
+	const float Damage = KeeperCombatRules::BeamDamage * (Has(EKeeperUpgrade::HotFilament) ? KeeperUpgradeRules::FilamentDamage : 1.f);
 	// A copy: one that burns up leaves the list.
 	const TArray<TObjectPtr<AKeeperCreature>> Ashore = Mode->GetCreatures();
 	for (AKeeperCreature* Creature : Ashore)
@@ -401,9 +420,9 @@ void AKeeperCharacter::UpdateBeam(float DeltaSeconds)
 		float Radius = 0.f;
 		Creature->GetBody(Low, High, Radius);
 		// Walls, rocks and the tower stop it.
-		if (KeeperCombatRules::BeamHits(Eye, Aim, Low, High, Radius, KeeperCombatRules::BeamRange, KeeperCombatRules::BeamSpread)
+		if (KeeperCombatRules::BeamHits(Eye, Aim, Low, High, Radius, KeeperCombatRules::BeamRange, Spread)
 			&& !GetWorld()->LineTraceTestByObjectType(Eye, Creature->GetActorLocation(), FCollisionObjectQueryParams(ECC_WorldStatic))
-			&& Creature->Burn(KeeperCombatRules::BeamDamage * DeltaSeconds, true))
+			&& Creature->Burn(Damage * DeltaSeconds, true))
 		{
 			BurnFeedback = 1.f;
 		}
@@ -463,6 +482,7 @@ void AKeeperCharacter::FireFlare()
 	{
 		Flare->Launch(Target - From);
 		--Flares;
+		++FlaresFired;
 		Reload = ReloadSeconds;
 		Kick = 1.f;
 		AddTrauma(0.25f);
@@ -482,6 +502,38 @@ void AKeeperCharacter::UpdatePistol(float DeltaSeconds)
 	const float Dip = -FMath::Abs(FMath::Sin(StepPhase * PI)) * 1.6f * BobAmount;
 	Pistol->SetRelativeLocation(PistolRest + FVector(-7.f * Kick, 0.f, Dip + Breathe - 6.f * Broken));
 	Pistol->SetRelativeRotation(PistolTilt + FRotator(24.f * Kick - 30.f * Broken, 0.f, -14.f * Broken) + Sway);
+}
+
+void AKeeperCharacter::OfferUpgrade()
+{
+	++Owed;
+	if (Offered.IsEmpty())
+	{
+		Offered = KeeperUpgradeRules::Offer(Upgrades, Luck);
+	}
+}
+
+void AKeeperCharacter::ChooseUpgrade(int32 Index)
+{
+	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	if (!Offered.IsValidIndex(Index) || !State || !State->IsPlaying())
+	{
+		return;
+	}
+	const EKeeperUpgrade Taken = Offered[Index];
+	Upgrades |= 1u << static_cast<int32>(Taken);
+	if (Taken == EKeeperUpgrade::FlareSatchel)
+	{
+		FlareCapacity += KeeperUpgradeRules::SatchelFlares;
+		AddFlares(KeeperUpgradeRules::SatchelFlares);
+	}
+	Offered.Reset();
+	if (--Owed > 0)
+	{
+		Offered = KeeperUpgradeRules::Offer(Upgrades, Luck);
+	}
+	KeeperAudio::Play(this, TEXT("upgrade"), 0.8f);
+	UE_LOG(LogKeepersLight, Log, TEXT("Upgrade taken: %s"), KeeperUpgradeRules::Name(Taken));
 }
 
 void AKeeperCharacter::AddTrauma(float Amount)
@@ -507,7 +559,8 @@ void AKeeperCharacter::UpdateBattery(float DeltaSeconds)
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
 	if (IsFlashlightOn())
 	{
-		const float Drain = IsFocusing() ? KeeperCombatRules::BeamDrain : 1.f;
+		const float Cells = Has(EKeeperUpgrade::SpareCells) ? KeeperUpgradeRules::CellsDrain : 1.f;
+		const float Drain = (IsFocusing() ? KeeperCombatRules::BeamDrain : 1.f) * Cells;
 		Battery = FMath::Max(0.f, Battery - Drain * DeltaSeconds * 100.f / BatterySeconds);
 		// The beam stutters when the cell is nearly flat.
 		const bool bStutter = Battery < 15.f && FMath::PerlinNoise1D(GetWorld()->GetTimeSeconds() * 14.f) > 0.25f;
@@ -532,10 +585,11 @@ void AKeeperCharacter::UpdateBattery(float DeltaSeconds)
 
 void AKeeperCharacter::UpdateBreath(float DeltaSeconds)
 {
+	const bool bLegs = Has(EKeeperUpgrade::SeaLegs);
 	const bool bRunning = bWantsSprint && !bWinded && GetVelocity().Size2D() > 50.f;
 	if (bRunning)
 	{
-		Stamina = FMath::Max(0.f, Stamina - DeltaSeconds * 100.f / SprintSeconds);
+		Stamina = FMath::Max(0.f, Stamina - DeltaSeconds * 100.f / (SprintSeconds * (bLegs ? KeeperUpgradeRules::LegsBreath : 1.f)));
 		RestDelay = 0.8f;
 		bWinded = Stamina <= 0.f;
 	}
@@ -544,7 +598,8 @@ void AKeeperCharacter::UpdateBreath(float DeltaSeconds)
 		Stamina = FMath::Min(100.f, Stamina + DeltaSeconds * 100.f / RecoverSeconds);
 		bWinded = bWinded && Stamina < SecondWind;
 	}
-	GetCharacterMovement()->MaxWalkSpeed = bWantsSprint && !bWinded ? SprintSpeed : WalkSpeed;
+	GetCharacterMovement()->MaxWalkSpeed = bWantsSprint && !bWinded
+		? SprintSpeed * (bLegs ? KeeperUpgradeRules::LegsSpeed : 1.f) : WalkSpeed;
 }
 
 void AKeeperCharacter::UpdateHealth(float DeltaSeconds)

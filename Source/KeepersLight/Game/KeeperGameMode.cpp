@@ -126,6 +126,10 @@ void AKeeperGameMode::HandlePhase(EKeeperPhase Phase)
 		if (Day > 1)
 		{
 			KeeperAudio::Play(this, TEXT("dawn"), 0.8f);
+			if (AKeeperCharacter* Keeper = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+			{
+				Keeper->OfferUpgrade();
+			}
 		}
 	}
 }

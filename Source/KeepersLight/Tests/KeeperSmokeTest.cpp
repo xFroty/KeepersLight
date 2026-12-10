@@ -16,6 +16,7 @@
 #include "Player/KeeperCharacter.h"
 #include "Player/KeeperHUD.h"
 #include "UnrealClient.h"
+#include "World/KeeperBench.h"
 #include "World/KeeperFuseBox.h"
 #include "World/KeeperGenerator.h"
 #include "World/KeeperKeg.h"
@@ -199,6 +200,26 @@ void UKeeperSmokeTest::BuildSteps()
 		Check(Lamp->IsBurning(), TEXT("Wood lights a fire basket"));
 	});
 
+	// Scrap and fuel become flares at the workbench.
+	Add(0.5f, [this]
+	{
+		Stand(FindAll<AKeeperBench>(GetWorld())[0]->GetActorLocation() + FVector(10.f, 150.f, 40.f));
+	});
+	Add(0.7f, [this] { LookAt(FindAll<AKeeperBench>(GetWorld())[0]->GetActorLocation() + FVector(-18.f, 0.f, 8.f)); });
+	Add(0.5f, [this]
+	{
+		Check(Cast<AKeeperBench>(Player()->GetFocused()) != nullptr, TEXT("Looking at the workbench focuses it"));
+		Shot(TEXT("bench"));
+		Held = Player()->GetResource(EKeeperResource::Scrap);
+		Player()->PressUse();
+	});
+	Add(1.9f, [this]
+	{
+		Player()->ReleaseUse();
+		Check(Player()->GetFlares() == Player()->GetFlareCapacity(), TEXT("Holding E packs flares"));
+		Check(Player()->GetResource(EKeeperResource::Scrap) == Held - AKeeperBench::ScrapPerPack, TEXT("And spends the scrap"));
+	});
+
 	// The radio in the shed passes the afternoon, aimed at from where one would stand.
 	Add(0.5f, [this]
 	{
@@ -370,6 +391,8 @@ void UKeeperSmokeTest::BuildSteps()
 	Add(0.8f, [this]
 	{
 		Check(!Keg->IsFull(), TEXT("A flare sets the keg off"));
+		Check(GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetKegsBlown() == 1 && Player()->GetFlaresFired() == 3,
+			TEXT("Kegs and flares are counted for the end"));
 		Check(!Prey.IsValid() || Prey->IsDead(), TEXT("The blast takes the one beside it"));
 		Check(Player()->GetHealth() >= HealthBefore, TEXT("Nine metres off is far enough"));
 		Shot(TEXT("keg_fire"));
@@ -522,6 +545,28 @@ void UKeeperSmokeTest::BuildSteps()
 	{
 		Check(Cast<AKeeperFuseBox>(Player()->GetFocused()) != nullptr, TEXT("Looking at the breaker box focuses it"));
 		Shot(TEXT("breaker"));
+	});
+
+	// Morning: something has washed up, and 2 takes the second of the three.
+	Add(1.f, [this]
+	{
+		Stand(FVector(-150.f, -250.f, 200.f));
+		LookAt(FVector(900.f, 0.f, 500.f));
+		State()->SkipPhase();
+		Check(Player()->GetOffer().Num() == KeeperUpgradeRules::Choices, TEXT("The second morning offers three upgrades"));
+		Player()->EnableInput(Cast<APlayerController>(Player()->GetController()));
+	});
+	Add(0.6f, [this]
+	{
+		Shot(TEXT("offer"));
+		Held = Player()->GetOffer().IsValidIndex(1) ? static_cast<int32>(Player()->GetOffer()[1]) : 0;
+	});
+	Add(0.3f, [this] { Key(EKeys::Two, true); });
+	Add(0.3f, [this]
+	{
+		Key(EKeys::Two, false);
+		Check(Player()->Has(static_cast<EKeeperUpgrade>(Held)) && Player()->GetOffer().IsEmpty(), TEXT("2 takes the second one"));
+		Player()->DisableInput(Cast<APlayerController>(Player()->GetController()));
 	});
 
 	Add(1.f, [this]

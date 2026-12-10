@@ -3,6 +3,7 @@
 #include "Rules/KeeperCombat.h"
 #include "Rules/KeeperCreatureRules.h"
 #include "Rules/KeeperNight.h"
+#include "Rules/KeeperUpgrades.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -149,6 +150,29 @@ bool FKeeperNightRulesTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Each difficulty hits harder and forgives less dark than the one before"),
 			Harder.Blow > Easier.Blow && Harder.DarkAllowance < Easier.DarkAllowance);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKeeperUpgradeTest, "KeepersLight.Rules.Upgrades",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FKeeperUpgradeTest::RunTest(const FString& Parameters)
+{
+	constexpr int32 All = static_cast<int32>(EKeeperUpgrade::Count);
+	FRandomStream Random(7);
+	for (int32 Round = 0; Round < 50; ++Round)
+	{
+		const uint32 Taken = 1u << (Round % All);
+		const TArray<EKeeperUpgrade> Offer = KeeperUpgradeRules::Offer(Taken, Random);
+		TestEqual(TEXT("Three are laid out"), Offer.Num(), KeeperUpgradeRules::Choices);
+		TestEqual(TEXT("All different"), TSet<EKeeperUpgrade>(Offer).Num(), Offer.Num());
+		for (const EKeeperUpgrade Upgrade : Offer)
+		{
+			TestFalse(TEXT("Never one already taken"), (Taken & (1u << static_cast<int32>(Upgrade))) != 0);
+		}
+	}
+	TestEqual(TEXT("The last one left is offered alone"), KeeperUpgradeRules::Offer((1u << All) - 2, Random).Num(), 1);
+	TestEqual(TEXT("Nothing left, nothing offered"), KeeperUpgradeRules::Offer((1u << All) - 1, Random).Num(), 0);
 	return true;
 }
 
