@@ -127,6 +127,10 @@ private:
 	TWeakObjectPtr<AActor> Focused;
 	TWeakObjectPtr<AActor> Holding;
 	float HeldFor = 0.f;
+	/** A job broken off lately, how far it had got and when. */
+	TWeakObjectPtr<AActor> BrokenOff;
+	float BrokenOffHeld = 0.f;
+	float BrokenOffAt = 0.f;
 	FVector StartLocation = FVector::ZeroVector;
 	int32 Resources[3] = { 0, 0, 0 };
 	float Health = 100.f;

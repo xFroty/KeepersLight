@@ -32,6 +32,8 @@ namespace
 	constexpr float WalkSpeed = 380.f;
 	constexpr float SprintSpeed = 620.f;
 	constexpr float InteractReach = 320.f;
+	/** How long a half-done repair waits to be picked up again. */
+	constexpr float ResumeSeconds = 10.f;
 	constexpr float BatterySeconds = 75.f;
 	constexpr float DayRechargeSeconds = 25.f;
 	/** Battery gained per second beside the running generator. */
@@ -457,7 +459,9 @@ void AKeeperCharacter::PressUse()
 	if (Target->GetHoldSeconds(*this) > 0.f)
 	{
 		Holding = Focused;
-		HeldFor = 0.f;
+		// Having had to turn and fight does not undo the work.
+		const bool bResume = BrokenOff == Focused && GetWorld()->GetTimeSeconds() - BrokenOffAt < ResumeSeconds;
+		HeldFor = bResume ? BrokenOffHeld : 0.f;
 	}
 	else
 	{
@@ -467,6 +471,12 @@ void AKeeperCharacter::PressUse()
 
 void AKeeperCharacter::ReleaseUse()
 {
+	if (Holding.IsValid())
+	{
+		BrokenOff = Holding;
+		BrokenOffHeld = HeldFor;
+		BrokenOffAt = GetWorld()->GetTimeSeconds();
+	}
 	Holding = nullptr;
 	HeldFor = 0.f;
 }
@@ -498,6 +508,7 @@ void AKeeperCharacter::UpdateHold(float DeltaSeconds)
 	if (GetHoldProgress() >= 1.f)
 	{
 		ReleaseUse();
+		BrokenOff = nullptr;
 		UseFocused();
 	}
 }
