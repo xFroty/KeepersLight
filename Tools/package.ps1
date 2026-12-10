@@ -15,7 +15,7 @@ if (-not $Output) { $Output = Join-Path (Split-Path $project -Parent) "KeepersLi
 
 & (Join-Path $Engine "Engine\Build\BatchFiles\RunUAT.bat") BuildCookRun "-project=$project\KeepersLight.uproject" `
     -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -prereqs `
-    -archive "-archivedirectory=$Output" -noP4 -utf8output
+    -archive "-archivedirectory=$Output" -noP4 -utf8output "-ubtargs=-WaitMutex"
 if ($LASTEXITCODE -ne 0) { throw "Packaging failed." }
 
 $game = Join-Path $Output "KeepersLight"
