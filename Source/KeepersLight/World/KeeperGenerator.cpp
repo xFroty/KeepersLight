@@ -15,7 +15,7 @@ namespace
 {
 	constexpr float FuelPerCan = 35.f;
 	constexpr float FuelCapacity = 100.f;
-	constexpr float FuelPerSecond = 0.75f;
+	constexpr float FuelPerSecond = 0.68f;
 	/** What one blow spills, and how many stop the engine. */
 	constexpr float SpiltPerBlow = 8.f;
 	constexpr int32 BlowsToStall = 3;

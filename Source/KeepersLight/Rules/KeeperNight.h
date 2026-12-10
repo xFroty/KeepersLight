@@ -83,7 +83,7 @@ namespace KeeperNightRules
 	inline const FKeeperDifficulty& Difficulty(int32 Level)
 	{
 		static const FKeeperDifficulty Levels[Difficulties] = {
-			{ TEXT("Calm"), 0.85f, 12.f, 1.5f, 75.f, 0.65f },
+			{ TEXT("Calm"), 0.85f, 12.f, 1.5f, 75.f, 0.55f },
 			{ TEXT("Keeper"), 1.f, 18.f, 0.f, 50.f, 1.f },
 			{ TEXT("Storm"), 1.f, 28.f, -0.5f, 38.f, 1.35f },
 		};
@@ -108,13 +108,13 @@ namespace KeeperNightRules
 		switch (FMath::Clamp(Night, 1, 3))
 		{
 		case 1:
-			Tide = { { 0.04f, 1 }, { 0.3f, 2 }, { 0.6f, 1, 3 } };
+			Tide = { { 0.04f, 1 }, { 0.24f, 2 }, { 0.46f, 1, 4 }, { 0.68f, 3, 2 } };
 			break;
 		case 2:
-			Tide = { { 0.03f, 2 }, { 0.22f, 1, 3 }, { 0.45f, 1, 0, 1 }, { 0.7f, 2, 3 } };
+			Tide = { { 0.03f, 3 }, { 0.18f, 2, 4 }, { 0.38f, 2, 0, 1 }, { 0.58f, 3, 4 }, { 0.76f, 2, 3, 1 } };
 			break;
 		default:
-			Tide = { { 0.03f, 2, 3 }, { 0.18f, 2, 0, 1 }, { 0.36f, 1, 5 }, { 0.54f, 2, 0, 0, true }, { 0.76f, 2, 3, 1 } };
+			Tide = { { 0.03f, 3, 3 }, { 0.17f, 2, 0, 1 }, { 0.32f, 2, 6 }, { 0.47f, 2, 0, 0, true }, { 0.65f, 3, 3, 1 }, { 0.78f, 3, 4 } };
 			break;
 		}
 		const float Crowd = Difficulty(Level).Crowd;
@@ -130,7 +130,7 @@ namespace KeeperNightRules
 	/** How long one waits at the edge of a light before it will rush in. */
 	inline float PatienceSeconds(int32 Night)
 	{
-		return 11.f - 2.f * (FMath::Clamp(Night, 1, 3) - 1);
+		return 9.f - 1.5f * (FMath::Clamp(Night, 1, 3) - 1);
 	}
 
 	/** Ground speed of a hunting creature. The keeper walks at 380 and runs at 620. */

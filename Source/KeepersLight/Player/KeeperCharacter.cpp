@@ -41,7 +41,9 @@ namespace
 	constexpr float BatterySeconds = 75.f;
 	constexpr float DayRechargeSeconds = 25.f;
 	/** Battery gained per second beside the running generator. */
-	constexpr float ChargeAtGenerator = 2.5f;
+	constexpr float ChargeAtGenerator = 2.f;
+	/** What a rested cell claws back anywhere, so a flat torch is never the end. */
+	constexpr float ChargeResting = 0.7f;
 	constexpr float SprintSeconds = 6.f;
 	constexpr float RecoverSeconds = 8.f;
 	/** Breath needed before a winded keeper can run again. */
@@ -588,10 +590,9 @@ void AKeeperCharacter::UpdateBattery(float DeltaSeconds)
 		Battery = FMath::Min(100.f, Battery + DeltaSeconds * 100.f / DayRechargeSeconds);
 		return;
 	}
-	if (GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->IsLitBy(GetActorLocation(), AKeeperGenerator::StaticClass()))
-	{
-		Battery = FMath::Min(100.f, Battery + DeltaSeconds * ChargeAtGenerator);
-	}
+	const bool bAtGenerator = GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->IsLitBy(GetActorLocation(),
+		AKeeperGenerator::StaticClass());
+	Battery = FMath::Min(100.f, Battery + DeltaSeconds * (bAtGenerator ? ChargeAtGenerator : ChargeResting));
 }
 
 void AKeeperCharacter::UpdateBreath(float DeltaSeconds)
