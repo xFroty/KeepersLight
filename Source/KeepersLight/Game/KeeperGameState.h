@@ -51,6 +51,8 @@ public:
 	/** Counts time the great lamp spends dark tonight; too much of it loses the ship. */
 	void AddDarkness(float Seconds);
 	float GetDarkness() const { return Darkness; }
+	/** How much of it there may be, which the difficulty decides. */
+	float GetDarkAllowance() const;
 
 	/** Shows a line of speech or a warning for a few seconds. */
 	void Say(const FString& Speaker, const FString& Text, float Seconds = 7.f);

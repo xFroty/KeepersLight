@@ -9,6 +9,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/KeeperCharacter.h"
+#include "Player/KeeperSettings.h"
 #include "Rules/KeeperNight.h"
 #include "UObject/ConstructorHelpers.h"
 #include "World/KeeperAudio.h"
@@ -26,7 +27,6 @@ namespace
 	constexpr float StalkSpeed = 220.f;
 	constexpr float FleeSpeed = 520.f;
 	constexpr float AttackRange = 150.f;
-	constexpr float AttackDamage = 22.f;
 	constexpr float AttackInterval = 1.4f;
 	/** Matches the swing in the attack animation: the keeper can still step back. */
 	constexpr float WindUp = 0.5f;
@@ -77,8 +77,9 @@ void AKeeperCreature::BeginPlay()
 
 void AKeeperCreature::SetNight(int32 Night)
 {
-	HuntSpeed = KeeperNightRules::HuntSpeed(Night);
-	FrightSeconds = KeeperNightRules::FrightSeconds(Night);
+	const FKeeperDifficulty& Chosen = KeeperNightRules::Difficulty(FKeeperSettings::Get().Difficulty);
+	HuntSpeed = KeeperNightRules::HuntSpeed(Night) * Chosen.Speed;
+	FrightSeconds = KeeperNightRules::FrightSeconds(Night) + Chosen.Fright;
 }
 
 void AKeeperCreature::Retreat()
@@ -209,7 +210,7 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 		StrikeIn -= DeltaSeconds;
 		if (StrikeIn <= 0.f && Mood != EKeeperCreatureMood::Flee && ToPlayer.Size2D() <= AttackRange + 40.f)
 		{
-			Player->Hurt(AttackDamage);
+			Player->Hurt(KeeperNightRules::Difficulty(FKeeperSettings::Get().Difficulty).Blow);
 		}
 	}
 

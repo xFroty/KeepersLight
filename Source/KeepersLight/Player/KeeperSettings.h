@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Rules/KeeperNight.h"
 
 /** The player's own preferences, kept in GameUserSettings.ini. Video quality lives in UGameUserSettings. */
 struct FKeeperSettings
@@ -11,6 +12,8 @@ struct FKeeperSettings
 	float FieldOfView = 90.f;
 	/** Exposure added to the picture, in stops. */
 	float Brightness = 0.f;
+	/** Which of KeeperNightRules::Difficulty is being played. */
+	int32 Difficulty = KeeperNightRules::NormalDifficulty;
 
 	static FKeeperSettings& Get();
 

@@ -31,7 +31,7 @@ It uses Lumen and Nanite, so it wants a DirectX 12 graphics card. It is develope
 | Esc or P | Pause, settings |
 | R | Try again after the run ends |
 
-Settings cover mouse sensitivity, invert Y, volume, field of view, brightness, graphics quality, window mode and vertical sync. Switching to another window pauses the game. A whole run takes about a quarter of an hour.
+There are three difficulties: *Calm*, *Keeper* (the default) and *Storm*, which change how fast and hard the drowned come at you, how long they stay frightened and how long the lamp may be dark. Settings also cover mouse sensitivity, invert Y, volume, field of view, brightness, graphics quality, window mode and vertical sync. Switching to another window pauses the game. A whole run takes about a quarter of an hour.
 
 ## Building from source
 
@@ -62,7 +62,7 @@ A scripted run in the real game is started with `-game -KeeperSmoke` (a winning 
 
 `-game -KeeperBot -nullrhi -benchmark -fps=30` plays a whole run by itself, walking, aiming and holding the keys like a player, and logs `BOT` lines with how each day and night went. It is how balance is checked: add `-KeeperBotIdle` to confirm that doing nothing loses.
 
-`-KeeperNoMenu` skips the title screen, and `-KeeperDay=` / `-KeeperNight=` set the length of the phases in seconds.
+`-KeeperNoMenu` skips the title screen, `-KeeperDay=` / `-KeeperNight=` set the length of the phases in seconds, and `-KeeperDifficulty=0..2` picks a difficulty.
 
 ## Art and sound pipeline
 

@@ -4,6 +4,7 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Player/KeeperHUD.h"
 #include "Player/KeeperSettings.h"
+#include "Rules/KeeperNight.h"
 #include "UI/KeeperStyle.h"
 #include "World/KeeperSky.h"
 #include "Widgets/Images/SImage.h"
@@ -244,6 +245,16 @@ TSharedRef<SWidget> SKeeperMenu::MakeSettings()
 				[] { return (FKeeperSettings::Get().FieldOfView - 70.f) / 40.f; },
 				[](float Value) { FKeeperSettings::Get().FieldOfView = FMath::RoundToFloat(70.f + Value * 40.f); },
 				[] { return FString::Printf(TEXT("%.0f°"), FKeeperSettings::Get().FieldOfView); })
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f)
+		[
+			MakeChoice(INVTEXT("Difficulty"),
+				[] { return FString(KeeperNightRules::Difficulty(FKeeperSettings::Get().Difficulty).Name); },
+				[]
+				{
+					int32& Level = FKeeperSettings::Get().Difficulty;
+					Level = (FMath::Clamp(Level, 0, KeeperNightRules::Difficulties - 1) + 1) % KeeperNightRules::Difficulties;
+				})
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f)
 		[

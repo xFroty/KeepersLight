@@ -176,7 +176,7 @@ TSharedRef<SWidget> SKeeperHud::MakeClock()
 			.Text_Lambda([this]
 			{
 				const AKeeperGameState* Game = State();
-				const float Left = Game ? KeeperNightRules::DarkAllowance - Game->GetDarkness() : 0.f;
+				const float Left = Game ? Game->GetDarkAllowance() - Game->GetDarkness() : 0.f;
 				return ::Text(FString::Printf(TEXT("THE LAMP IS DARK  %d"), FMath::Max(0, FMath::CeilToInt(Left))));
 			})
 		];

@@ -18,11 +18,36 @@ struct FKeeperStormBeat
 	EKeeperStormEvent Event = EKeeperStormEvent::BreakerTrips;
 };
 
+/** What the player's choice of difficulty changes. */
+struct FKeeperDifficulty
+{
+	const TCHAR* Name;
+	/** Times the creatures' hunting speed. */
+	float Speed;
+	/** Health one blow takes. */
+	float Blow;
+	/** Added to the seconds a frightened creature keeps backing off. */
+	float Fright;
+	/** How long the great lamp may stay dark in one night before the ship is lost. */
+	float DarkAllowance;
+};
+
 /** How hard each night is. Plain data so it can be tested without a world. */
 namespace KeeperNightRules
 {
-	/** How long the great lamp may stay dark in one night before the ship is lost. */
-	constexpr float DarkAllowance = 50.f;
+	constexpr int32 Difficulties = 3;
+	/** The one the game is balanced for. */
+	constexpr int32 NormalDifficulty = 1;
+
+	inline const FKeeperDifficulty& Difficulty(int32 Level)
+	{
+		static const FKeeperDifficulty Levels[Difficulties] = {
+			{ TEXT("Calm"), 0.85f, 14.f, 1.5f, 75.f },
+			{ TEXT("Keeper"), 1.f, 22.f, 0.f, 50.f },
+			{ TEXT("Storm"), 1.f, 34.f, -0.5f, 38.f },
+		};
+		return Levels[FMath::Clamp(Level, 0, Difficulties - 1)];
+	}
 
 	inline int32 Creatures(int32 Night)
 	{

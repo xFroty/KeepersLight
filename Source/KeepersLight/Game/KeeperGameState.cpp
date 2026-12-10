@@ -3,6 +3,7 @@
 #include "KeepersLight.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Player/KeeperSettings.h"
 #include "Rules/KeeperNight.h"
 
 AKeeperGameState::AKeeperGameState()
@@ -50,10 +51,15 @@ void AKeeperGameState::Lose(EKeeperLoss Reason)
 void AKeeperGameState::AddDarkness(float Seconds)
 {
 	Darkness += Seconds;
-	if (Darkness > KeeperNightRules::DarkAllowance)
+	if (Darkness > GetDarkAllowance())
 	{
 		Lose(EKeeperLoss::Wreck);
 	}
+}
+
+float AKeeperGameState::GetDarkAllowance() const
+{
+	return KeeperNightRules::Difficulty(FKeeperSettings::Get().Difficulty).DarkAllowance;
 }
 
 void AKeeperGameState::Say(const FString& InSpeaker, const FString& Text, float Seconds)

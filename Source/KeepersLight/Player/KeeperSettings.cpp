@@ -5,7 +5,9 @@
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Misc/App.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -24,6 +26,9 @@ FKeeperSettings& FKeeperSettings::Get()
 		GConfig->GetBool(Section, TEXT("InvertY"), Settings.bInvertY, GGameUserSettingsIni);
 		GConfig->GetFloat(Section, TEXT("FieldOfView"), Settings.FieldOfView, GGameUserSettingsIni);
 		GConfig->GetFloat(Section, TEXT("Brightness"), Settings.Brightness, GGameUserSettingsIni);
+		GConfig->GetInt(Section, TEXT("Difficulty"), Settings.Difficulty, GGameUserSettingsIni);
+		// -KeeperDifficulty=2 lets a test run choose without touching the saved choice.
+		FParse::Value(FCommandLine::Get(), TEXT("KeeperDifficulty="), Settings.Difficulty);
 	}
 	return Settings;
 }
@@ -35,6 +40,7 @@ void FKeeperSettings::Save() const
 	GConfig->SetBool(Section, TEXT("InvertY"), bInvertY, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("FieldOfView"), FieldOfView, GGameUserSettingsIni);
 	GConfig->SetFloat(Section, TEXT("Brightness"), Brightness, GGameUserSettingsIni);
+	GConfig->SetInt(Section, TEXT("Difficulty"), Difficulty, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 

@@ -82,6 +82,22 @@ bool FKeeperNightRulesTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Beats are in order and inside the night"), Beat.At > Previous && Beat.At < 0.9f);
 			Previous = Beat.At;
 		}
+
+		for (int32 Level = 0; Level < KeeperNightRules::Difficulties; ++Level)
+		{
+			const FKeeperDifficulty& Chosen = KeeperNightRules::Difficulty(Level);
+			TestTrue(TEXT("On every difficulty walking away works"), KeeperNightRules::HuntSpeed(Night) * Chosen.Speed < 400.f);
+			TestTrue(TEXT("On every difficulty the breaker can be thrown"),
+				KeeperNightRules::FrightSeconds(Night) + Chosen.Fright >= 1.5f);
+		}
+	}
+
+	for (int32 Level = 1; Level < KeeperNightRules::Difficulties; ++Level)
+	{
+		const FKeeperDifficulty& Easier = KeeperNightRules::Difficulty(Level - 1);
+		const FKeeperDifficulty& Harder = KeeperNightRules::Difficulty(Level);
+		TestTrue(TEXT("Each difficulty hits harder and forgives less dark than the one before"),
+			Harder.Blow > Easier.Blow && Harder.DarkAllowance < Easier.DarkAllowance);
 	}
 	return true;
 }

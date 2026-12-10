@@ -13,6 +13,8 @@ floodlights. Catch one in the beam and it backs off for a few seconds. Lightning
 trips the breaker on the tower wall and seawater stalls the generator. If the
 great lamp stays dark too long, the ship strikes.
 
+Too hard or too easy? Settings has three difficulties: Calm, Keeper and Storm.
+
 CONTROLS
 WASD, mouse    move and look
 Shift          run
