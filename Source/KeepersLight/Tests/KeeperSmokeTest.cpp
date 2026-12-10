@@ -113,6 +113,7 @@ void UKeeperSmokeTest::BuildSteps()
 		Check(FindAll<AKeeperFuseBox>(GetWorld()).Num() == 1, TEXT("The map has the breaker box"));
 		Check(FindAll<AKeeperKeg>(GetWorld()).Num() == 6, TEXT("The map has the kegs"));
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStormDamage = false;
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bDares = false;
 		Shot(TEXT("day"));
 	});
 
@@ -222,7 +223,11 @@ void UKeeperSmokeTest::BuildSteps()
 	});
 	Add(9.f, [this]
 	{
-		Check(GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures().Num() == 1, TEXT("One creature on night 1"));
+		Check(GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures().Num() == 1, TEXT("One creature opens night 1"));
+		// The rest of the night's parties would only get in the way from here.
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bWaves = false;
+		// And everything below takes longer than a night.
+		State()->SetNightLength(900.f);
 		HealthBefore = Player()->GetHealth();
 	}, [this] { return !GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures().IsEmpty(); });
 	Add(60.f, [this]
@@ -300,7 +305,7 @@ void UKeeperSmokeTest::BuildSteps()
 	{
 		Stand(DarkSpot);
 		const FVector At = DarkSpot + FVector(750.f, 0.f, 10.f);
-		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(&At);
+		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(EKeeperBreed::Drowned, At);
 	});
 	Add(2.2f, [this]
 	{
@@ -327,7 +332,7 @@ void UKeeperSmokeTest::BuildSteps()
 		AKeeperLamp* Cold = FindAll<AKeeperLamp>(GetWorld())[1];
 		Stand(Cold->GetActorLocation() + FVector(-700.f, 0.f, 120.f));
 		const FVector At = Cold->GetActorLocation() + FVector(260.f, 0.f, 120.f);
-		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(&At);
+		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(EKeeperBreed::Drowned, At);
 	});
 	Add(2.2f, [this]
 	{
@@ -352,7 +357,7 @@ void UKeeperSmokeTest::BuildSteps()
 		Keg = Kegs[0];
 		Stand(Keg->GetActorLocation() + FVector(-900.f, 0.f, 130.f));
 		const FVector At = Keg->GetActorLocation() + FVector(250.f, 150.f, 130.f);
-		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(&At);
+		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(EKeeperBreed::Drowned, At);
 		Player()->AddFlares(3);
 	});
 	Add(2.2f, [this]
@@ -370,11 +375,126 @@ void UKeeperSmokeTest::BuildSteps()
 		Shot(TEXT("keg_fire"));
 	});
 
+	// Kept waiting by a light, one of them will rush it.
+	Add(0.5f, [this]
+	{
+		Stand(FVector(-150.f, -250.f, 200.f));
+		const FVector At(-1250.f, -450.f, 200.f);
+		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(EKeeperBreed::Drowned, At);
+		Prey->bDares = true;
+		HealthBefore = Player()->GetHealth();
+	});
+	Add(30.f, [this]
+	{
+		Check(Prey.IsValid() && Prey->IsCharging(), TEXT("Kept out too long, it rushes the light"));
+		if (Prey.IsValid())
+		{
+			LookAt(Prey->GetActorLocation());
+		}
+	}, [this] { return Prey.IsValid() && Prey->IsCharging(); });
+	Add(0.5f, [this]
+	{
+		if (Prey.IsValid())
+		{
+			LookAt(Prey->GetActorLocation());
+		}
+		Shot(TEXT("rush"));
+	});
+	Add(8.f, [this]
+	{
+		Check(Player()->GetHealth() < HealthBefore, TEXT("The rush reaches a keeper who does nothing"));
+		if (Prey.IsValid())
+		{
+			Prey->Burn(1000.f, false);
+		}
+	}, [this] { return Player()->GetHealth() < HealthBefore; });
+
+	// A brute pays the light no mind and goes for the engine.
+	Add(1.5f, [this]
+	{
+		AKeeperGenerator* Generator = FindAll<AKeeperGenerator>(GetWorld())[0];
+		Player()->Rest();
+		Player()->AddResource(EKeeperResource::Fuel, 1);
+		Generator->Interact(*Player());
+		Stand(DarkSpot);
+		const FVector At = Generator->GetActorLocation() + FVector(-700.f, 60.f, 120.f);
+		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(EKeeperBreed::Brute, At);
+		Held = FMath::CeilToInt(Generator->GetFuel());
+	});
+	Add(5.f, [this]
+	{
+		Stand(Prey->GetActorLocation() + FVector(-520.f, -80.f, 20.f));
+		LookAt(Prey->GetActorLocation());
+		Player()->SetFlashlight(true);
+	});
+	Add(0.6f, [this]
+	{
+		LookAt(Prey->GetActorLocation());
+		Shot(TEXT("brute"));
+	});
+	Add(0.2f, [this]
+	{
+		Player()->SetFlashlight(false);
+		Stand(DarkSpot);
+	});
+	Add(20.f, [this]
+	{
+		const AKeeperGenerator* Generator = FindAll<AKeeperGenerator>(GetWorld())[0];
+		Check(Generator->IsStalled(), TEXT("A brute batters the generator to a stop"));
+		Check(Generator->GetFuel() < Held - 15.f, TEXT("And spills its fuel"));
+	}, [this] { return FindAll<AKeeperGenerator>(GetWorld())[0]->IsStalled(); });
+	Add(0.3f, [this]
+	{
+		Check(Prey.IsValid() && Prey->Burn(100.f, true) && !Prey->IsDead(), TEXT("It takes more than a drowned to burn"));
+		Prey->Burn(1000.f, false);
+		AKeeperGenerator* Generator = FindAll<AKeeperGenerator>(GetWorld())[0];
+		Generator->Interact(*Player());
+	});
+
+	// The Captain goes for the breaker.
+	Add(1.5f, [this]
+	{
+		FillTank();
+		FillTank();
+		Check(FindAll<AKeeperGenerator>(GetWorld())[0]->IsPowering(), TEXT("The lamps are up again"));
+		const FVector At(150.f, 450.f, 200.f);
+		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(EKeeperBreed::Captain, At);
+		Stand(DarkSpot);
+	});
+	Add(4.f, [this]
+	{
+		Stand(Prey->GetActorLocation() + FVector(-900.f, 200.f, -60.f));
+		LookAt(Prey->GetActorLocation());
+		Check(GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCaptain() == Prey.Get(), TEXT("The Captain is ashore"));
+		Player()->SetFlashlight(true);
+	});
+	Add(0.6f, [this]
+	{
+		LookAt(Prey->GetActorLocation());
+		Shot(TEXT("captain"));
+	});
+	Add(0.2f, [this]
+	{
+		Player()->SetFlashlight(false);
+		Stand(DarkSpot);
+	});
+	Add(25.f, [this]
+	{
+		Check(FindAll<AKeeperGenerator>(GetWorld())[0]->IsTripped(), TEXT("The Captain trips the breaker"));
+		for (int32 Index = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures().Num() - 1; Index >= 0; --Index)
+		{
+			GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures()[Index]->Burn(5000.f, false);
+		}
+		FindAll<AKeeperFuseBox>(GetWorld())[0]->Interact(*Player());
+		Player()->Rest();
+	}, [this] { return FindAll<AKeeperGenerator>(GetWorld())[0]->IsTripped(); });
+
 	// The storm takes the power away and the keeper brings it back.
 	Add(1.f, [this]
 	{
 		Player()->SetFlashlight(false);
 		Stand(FVector(-150.f, -250.f, 200.f));
+		FillTank();
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->Strike(EKeeperStormEvent::BreakerTrips);
 		Check(!FindAll<AKeeperGenerator>(GetWorld())[0]->IsPowering(), TEXT("A tripped breaker puts the lamps out"));
 	});
@@ -416,6 +536,15 @@ void UKeeperSmokeTest::BuildSteps()
 	});
 	Add(3.f, [this] { Shot(TEXT("won")); });
 	Add(2.f, [this] { Finish(); });
+}
+
+void UKeeperSmokeTest::FillTank()
+{
+	Player()->AddResource(EKeeperResource::Fuel, 3);
+	for (int32 Can = 0; Can < 3; ++Can)
+	{
+		FindAll<AKeeperGenerator>(GetWorld())[0]->Interact(*Player());
+	}
 }
 
 void UKeeperSmokeTest::Key(const FKey& Pressed, bool bDown)

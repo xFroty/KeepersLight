@@ -23,7 +23,7 @@ namespace
 	/** The last seconds, when it sputters. */
 	constexpr float Guttering = 2.5f;
 	constexpr float GlareCandelas = 55.f;
-	constexpr float CircleRadius = 500.f;
+	constexpr float FlareCircle = 500.f;
 }
 
 AKeeperFlare::AKeeperFlare()
@@ -62,14 +62,14 @@ AKeeperFlare::AKeeperFlare()
 	Glare->IntensityUnits = ELightUnits::Candelas;
 	Glare->Intensity = GlareCandelas;
 	// Lights as far as it keeps them off, and not much further.
-	Glare->AttenuationRadius = CircleRadius * 1.7f;
+	Glare->AttenuationRadius = FlareCircle * 1.7f;
 	Glare->LightColor = FColor(255, 46, 24);
 	Glare->CastShadows = false;
 	Glare->VolumetricScatteringIntensity = 3.f;
 
 	Zone = CreateDefaultSubobject<UKeeperLightSource>(TEXT("Zone"));
 	Zone->SetupAttachment(RootComponent);
-	Zone->Radius = CircleRadius;
+	Zone->Radius = FlareCircle;
 	Zone->bLit = true;
 }
 

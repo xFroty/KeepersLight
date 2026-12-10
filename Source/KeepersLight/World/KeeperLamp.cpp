@@ -16,7 +16,7 @@ namespace
 	constexpr float SecondsPerLog = 40.f;
 	constexpr float MaxSeconds = 120.f;
 	constexpr float FlameCandelas = 80.f;
-	constexpr float CircleRadius = 560.f;
+	constexpr float FireCircle = 560.f;
 	constexpr float SecondsPerFlare = 30.f;
 }
 
@@ -36,7 +36,7 @@ AKeeperLamp::AKeeperLamp()
 	Flame->IntensityUnits = ELightUnits::Candelas;
 	Flame->Intensity = FlameCandelas;
 	// Lights as far as it keeps them off, and not much further.
-	Flame->AttenuationRadius = CircleRadius * 1.55f;
+	Flame->AttenuationRadius = FireCircle * 1.55f;
 	Flame->LightColor = FColor(255, 142, 52);
 
 	Embers = CreateDefaultSubobject<UPointLightComponent>(TEXT("Embers"));
@@ -50,7 +50,7 @@ AKeeperLamp::AKeeperLamp()
 
 	Zone = CreateDefaultSubobject<UKeeperLightSource>(TEXT("Zone"));
 	Zone->SetupAttachment(RootComponent);
-	Zone->Radius = CircleRadius;
+	Zone->Radius = FireCircle;
 }
 
 void AKeeperLamp::BeginPlay()
@@ -89,7 +89,7 @@ void AKeeperLamp::Tick(float DeltaSeconds)
 	{
 		const float Time = GetWorld()->GetTimeSeconds() + GetUniqueID() % 97;
 		Flame->SetIntensity(FlameCandelas * (0.9f + 0.1f * FMath::PerlinNoise1D(Time * 6.f)) * (1.f + 5.f * Burst));
-		Flame->SetAttenuationRadius(CircleRadius * 1.55f * (1.f + 0.7f * Burst));
+		Flame->SetAttenuationRadius(FireCircle * 1.55f * (1.f + 0.7f * Burst));
 		// A dying fire shrinks, so it can be read from across the island.
 		const float Size = FMath::Lerp(0.55f, 1.15f, FMath::Min(1.f, BurnSeconds / 60.f));
 		Fire->SetRelativeScale3D(FVector(Size, Size, Size * (1.f + 0.08f * FMath::PerlinNoise1D(Time * 9.f))) * (1.f + 2.2f * Burst));

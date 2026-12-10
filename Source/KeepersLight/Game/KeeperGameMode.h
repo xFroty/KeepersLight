@@ -26,26 +26,44 @@ public:
 
 	AKeeperShip* GetShip() const { return Ship; }
 
+	/** The great one, while it is ashore. */
+	AKeeperCreature* GetCaptain() const;
+	/** Where the last party came ashore, while that is still news. */
+	bool GetLanding(FVector& Where) const;
+
 	/** One of them has been destroyed. */
 	void NoteDeath(AKeeperCreature& Creature);
 
 	int32 GetBurned() const { return Burned; }
 
-	/** One more comes ashore: out of sight on the shore, or at At when a test wants it somewhere. */
-	AKeeperCreature* SpawnCreature(const FVector* At = nullptr);
+	/** One more comes ashore: at At, which is a point a man's height above the ground. */
+	AKeeperCreature* SpawnCreature(EKeeperBreed Breed, const FVector& At);
+	/** A few more rise round a spot. */
+	void CallUp(EKeeperBreed Breed, int32 Count, const FVector& Round);
 
 	/** Does one piece of storm damage now. */
 	void Strike(EKeeperStormEvent Event);
 
-	/** Tests turn the scripted storm damage off so it does not get in their way. */
+	/** Tests turn these off so they do not get in their way. */
 	bool bStormDamage = true;
+	bool bWaves = true;
+	bool bDares = true;
 
 	/** Distance from the island's centre at which creatures come ashore. */
 	UPROPERTY(EditAnywhere, Category = "Night")
 	float ShoreRadius = 3600.f;
 
 private:
+	struct FArrival
+	{
+		EKeeperBreed Breed;
+		float Yaw;
+		float In;
+	};
+
 	void HandlePhase(EKeeperPhase Phase);
+	/** Sends a party up one part of the shore, and says so. */
+	void Land(const FKeeperWave& Wave);
 	/** Puts the Marigold on the horizon, due abreast of the island at dawn. */
 	void SendShip();
 
@@ -58,7 +76,10 @@ private:
 	TWeakObjectPtr<AKeeperGenerator> Generator;
 	TArray<FKeeperStormBeat> Beats;
 	int32 NextBeat = 0;
-	int32 ToSpawn = 0;
-	float SpawnIn = 0.f;
+	TArray<FKeeperWave> Tide;
+	int32 NextWave = 0;
+	TArray<FArrival> Arrivals;
+	FVector Landing = FVector::ZeroVector;
+	float LandingNews = 0.f;
 	int32 Burned = 0;
 };

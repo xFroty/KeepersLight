@@ -1,5 +1,7 @@
 #include "UI/SKeeperHud.h"
 
+#include "Creature/KeeperCreature.h"
+#include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
 #include "Player/KeeperCharacter.h"
 #include "Player/KeeperHUD.h"
@@ -179,7 +181,40 @@ TSharedRef<SWidget> SKeeperHud::MakeClock()
 				const float Left = Game ? Game->GetDarkAllowance() - Game->GetDarkness() : 0.f;
 				return ::Text(FString::Printf(TEXT("THE LAMP IS DARK  %d"), FMath::Max(0, FMath::CeilToInt(Left))));
 			})
+		]
+		// What is left of the Captain.
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 8.f)
+		[
+			SNew(SVerticalBox)
+			.Visibility_Lambda([this] { return Captain() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				SNew(STextBlock).Font(Title(18.f, 400)).ColorAndOpacity(Ivory).Text(INVTEXT("THE CAPTAIN"))
+				.ShadowOffset(FVector2D(1.5f, 1.5f)).ShadowColorAndOpacity(FLinearColor::Black)
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 5.f)
+			[
+				SNew(SBox).WidthOverride(460.f).HeightOverride(9.f)
+				[
+					SNew(SOverlay)
+					+ SOverlay::Slot()
+					[ SNew(SImage).Image(White()).ColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.6f)) ]
+					+ SOverlay::Slot().HAlign(HAlign_Left)
+					[
+						SNew(SBox)
+						.WidthOverride_Lambda([this] { return FOptionalSize(Captain() ? 460.f * Captain()->GetVitalityShare() : 0.f); })
+						[ SNew(SImage).Image(White()).ColorAndOpacity(Blood) ]
+					]
+				]
+			]
 		];
+}
+
+const AKeeperCreature* SKeeperHud::Captain() const
+{
+	const AKeeperGameState* Game = State();
+	const AKeeperGameMode* Mode = Game && Game->IsPlaying() ? Owner->GetWorld()->GetAuthGameMode<AKeeperGameMode>() : nullptr;
+	return Mode ? Mode->GetCaptain() : nullptr;
 }
 
 TSharedRef<SWidget> SKeeperHud::MakeTasks()

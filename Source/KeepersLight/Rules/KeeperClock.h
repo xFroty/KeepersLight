@@ -15,7 +15,7 @@ enum class EKeeperPhase : uint8
 struct FKeeperClock
 {
 	float DayLength = 150.f;
-	float NightLength = 120.f;
+	float NightLength = 140.f;
 	int32 NightsToSurvive = 3;
 
 	EKeeperPhase Phase = EKeeperPhase::Day;

@@ -41,6 +41,8 @@ public:
 	float GetFuel() const { return Fuel; }
 
 	void Stall();
+	/** One blow from something outside: fuel spills, and enough of them stop it. */
+	void Batter();
 	void TripBreaker();
 	void ResetBreaker();
 
@@ -72,4 +74,5 @@ private:
 	bool bStalled = false;
 	bool bTripped = false;
 	float Fuel = 0.f;
+	int32 Dents = 0;
 };

@@ -24,6 +24,7 @@
 #include "UI/SKeeperHud.h"
 #include "UI/SKeeperMenu.h"
 #include "Widgets/Layout/SDPIScaler.h"
+#include "Creature/KeeperCreature.h"
 #include "World/KeeperFuseBox.h"
 #include "World/KeeperGenerator.h"
 #include "World/KeeperLamp.h"
@@ -517,6 +518,23 @@ void AKeeperHUD::DrawHUD()
 			Mark(It->GetActorLocation(), Color);
 		}
 	};
+
+	if (const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>())
+	{
+		FVector Where;
+		if (Mode->GetLanding(Where))
+		{
+			Mark(Where, Urgent);
+		}
+		// The big ones are marked wherever they are: they have to be hunted down.
+		for (const AKeeperCreature* Creature : Mode->GetCreatures())
+		{
+			if (IsValid(Creature) && KeeperNightRules::Breed(Creature->GetBreed()).Fear <= 0.f)
+			{
+				Mark(Creature->GetActorLocation() + FVector(0.f, 0.f, 170.f), Urgent);
+			}
+		}
+	}
 
 	if (!State->IsNight())
 	{

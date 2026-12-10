@@ -67,6 +67,9 @@ public:
 	/** Jumps to the end of the current phase. Used by tests and debugging. */
 	void SkipPhase();
 
+	/** Tests give themselves a night long enough to get everything done in. */
+	void SetNightLength(float Seconds) { Clock.NightLength = Seconds; }
+
 	/** Fired when day turns to night or back. */
 	FKeeperPhaseChanged OnPhaseChanged;
 

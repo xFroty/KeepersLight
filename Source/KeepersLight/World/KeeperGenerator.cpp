@@ -15,7 +15,10 @@ namespace
 {
 	constexpr float FuelPerCan = 35.f;
 	constexpr float FuelCapacity = 100.f;
-	constexpr float FuelPerSecond = 0.9f;
+	constexpr float FuelPerSecond = 0.75f;
+	/** What one blow spills, and how many stop the engine. */
+	constexpr float SpiltPerBlow = 8.f;
+	constexpr int32 BlowsToStall = 3;
 }
 
 AKeeperGenerator::AKeeperGenerator()
@@ -102,6 +105,18 @@ void AKeeperGenerator::Stall()
 {
 	bStalled = true;
 	KeeperAudio::PlayAt(this, TEXT("repair"), GetActorLocation(), 1.f, 0.55f, 4000.f);
+	Refresh();
+}
+
+void AKeeperGenerator::Batter()
+{
+	KeeperAudio::PlayAt(this, TEXT("repair"), GetActorLocation(), 1.f, 0.7f, 5000.f);
+	Fuel = FMath::Max(0.f, Fuel - SpiltPerBlow);
+	if (++Dents >= BlowsToStall)
+	{
+		Dents = 0;
+		Stall();
+	}
 	Refresh();
 }
 

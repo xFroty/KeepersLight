@@ -36,6 +36,7 @@ private:
 	/** Presses or releases a key the way the keyboard would, through the input bindings. */
 	void Key(const struct FKey& Pressed, bool bDown);
 	void Finish();
+	void FillTank();
 
 	class AKeeperCharacter* Player() const;
 	class AKeeperGameState* State() const;

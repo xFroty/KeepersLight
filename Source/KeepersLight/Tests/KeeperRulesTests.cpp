@@ -89,9 +89,36 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKeeperNightRulesTest, "KeepersLight.Rules.Nigh
 bool FKeeperNightRulesTest::RunTest(const FString& Parameters)
 {
 	int32 Beats = 0;
+	int32 Numbers = 0;
 	for (int32 Night = 1; Night <= 3; ++Night)
 	{
-		TestEqual(TEXT("One more creature each night"), KeeperNightRules::Creatures(Night), Night);
+		int32 Total = 0;
+		int32 Captains = 0;
+		float Landed = 0.f;
+		for (const FKeeperWave& Wave : KeeperNightRules::Waves(Night, KeeperNightRules::NormalDifficulty))
+		{
+			TestTrue(TEXT("Waves are in order and leave time to deal with the last"), Wave.At > Landed && Wave.At < 0.8f);
+			Landed = Wave.At;
+			Total += Wave.Drowned + Wave.Skitters + Wave.Brutes + (Wave.bCaptain ? 1 : 0);
+			Captains += Wave.bCaptain ? 1 : 0;
+			TestTrue(TEXT("The first night has only the common kinds"), Night > 1 || (Wave.Brutes == 0 && !Wave.bCaptain));
+		}
+		TestTrue(TEXT("More come ashore every night"), Total > Numbers);
+		Numbers = Total;
+		TestEqual(TEXT("The Captain comes on the last night only"), Captains, Night == 3 ? 1 : 0);
+		const auto Size = [Night](int32 Level)
+		{
+			int32 Sum = 0;
+			for (const FKeeperWave& Wave : KeeperNightRules::Waves(Night, Level))
+			{
+				Sum += Wave.Drowned + Wave.Skitters;
+			}
+			return Sum;
+		};
+		TestTrue(TEXT("Harder means more of them"), Size(0) < Size(1) && Size(1) < Size(2));
+		TestTrue(TEXT("Running gets away even from the small ones"),
+			KeeperNightRules::HuntSpeed(Night) * KeeperNightRules::Breed(EKeeperBreed::Skitter).Speed < 620.f);
+		TestTrue(TEXT("They wait a while before rushing a light"), KeeperNightRules::PatienceSeconds(Night) >= 6.f);
 		TestTrue(TEXT("A walking keeper can still get away"), KeeperNightRules::HuntSpeed(Night) < 400.f);
 
 		TestTrue(TEXT("A frightened one stays off long enough to throw the breaker"), KeeperNightRules::FrightSeconds(Night) >= 2.f);

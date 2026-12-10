@@ -4,6 +4,7 @@
 #include "Widgets/SCompoundWidget.h"
 
 class AKeeperCharacter;
+class AKeeperCreature;
 class AKeeperGameState;
 class AKeeperHUD;
 
@@ -19,6 +20,7 @@ public:
 private:
 	const AKeeperGameState* State() const;
 	const AKeeperCharacter* Player() const;
+	const AKeeperCreature* Captain() const;
 	/** The playing HUD hides behind the menus and the ending card. */
 	EVisibility PlayingVisibility() const;
 	EVisibility EndingVisibility() const;
