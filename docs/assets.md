@@ -34,7 +34,7 @@ Models and textures below are from [Poly Haven](https://polyhaven.com) and relea
 | old_tyre | Model | https://polyhaven.com/a/old_tyre | CC0 | Yes |
 | ocean_buoy | Model | https://polyhaven.com/a/ocean_buoy | CC0 | Yes |
 | modular_wooden_pier | Model | https://polyhaven.com/a/modular_wooden_pier | CC0 | Yes |
-| vintage_flashlight | Model | https://polyhaven.com/a/vintage_flashlight | CC0 | Yes |
+| small_plastic_torch | Model | https://polyhaven.com/a/small_plastic_torch | CC0 | Yes |
 | vintage_radio_transceiver | Model | https://polyhaven.com/a/vintage_radio_transceiver | CC0 | Yes |
 | rocky_terrain_02 | Texture | https://polyhaven.com/a/rocky_terrain_02 | CC0 | Yes |
 | coast_sand_rocks_02 | Texture | https://polyhaven.com/a/coast_sand_rocks_02 | CC0 | Yes |
@@ -43,6 +43,15 @@ Models and textures below are from [Poly Haven](https://polyhaven.com) and relea
 | rustic_stone_wall_02 | Texture | https://polyhaven.com/a/rustic_stone_wall_02 | CC0 | Yes |
 | rusty_painted_metal | Texture | https://polyhaven.com/a/rusty_painted_metal | CC0 | Yes |
 | weathered_planks | Texture | https://polyhaven.com/a/weathered_planks | CC0 | Yes |
+
+## Other models
+
+Both are [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Cut-down copies sit in `Tools/blender/sources/`, with checksums in [SOURCES.md](../Tools/blender/sources/SOURCES.md).
+
+| Asset | Author | Source | License | Included in repository |
+|---|---|---|---|---|
+| "Hand - Realistic", Human Base Meshes v1.2.0 | Dan Ulrich | https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.2.0.zip | CC0 | Yes, posed and dressed as the keeper's gloves |
+| Flare gun, Free CC0 Guns & Explosives Pack | 3dmodelscc0 | https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack | CC0 | Yes |
 
 ## Fonts
 
@@ -55,6 +64,6 @@ Both are under the [SIL Open Font License 1.1](https://openfontlicense.org); the
 
 ## Original
 
-The island, sea, lighthouse, shed, floodlight mast, breaker box, steamer, the keeper's hand, flames, rain and the creature are original, made by the scripts in `Tools/blender/`. All sounds are synthesized by `Tools/make_sounds.py`. They are covered by this repository's license.
+The island, sea, lighthouse, shed, floodlight mast, breaker box, steamer, flames, rain and the creature are original, made by the scripts in `Tools/blender/`. So are the pose of the keeper's hands, their glove detail and the oilskin sleeves; the hand underneath is listed above. All sounds are synthesized by `Tools/make_sounds.py`. They are covered by this repository's license.
 
 The cloud material comes with Unreal Engine and is referenced, not copied.

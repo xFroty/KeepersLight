@@ -51,8 +51,8 @@ namespace
 	constexpr float FireHealing = 8.f;
 	constexpr float StrideLength = 150.f;
 	/** Where the torch hand rests in view, and how it is cocked so the sleeve shows. */
-	const FVector CarryRest(52.f, 13.f, -21.f);
-	const FRotator CarryTilt(-5.f, 0.f, -9.f);
+	const FVector CarryRest(53.f, 15.f, -15.f);
+	const FRotator CarryTilt(10.f, -6.f, 0.f);
 	constexpr float CarryScale = 0.85f;
 	constexpr float GlassGlow = 14.f;
 	/** The torch as carried, and drawn tight into a beam. */
@@ -66,7 +66,7 @@ namespace
 	constexpr float TorchZoneAngle = 22.f;
 	constexpr float BeamZoneAngle = 9.f;
 	/** Where the pistol rests in view, low on the left. */
-	const FVector PistolRest(46.f, -15.f, -13.5f);
+	const FVector PistolRest(51.f, -16.f, -12.f);
 	const FRotator PistolTilt(3.f, 7.f, 4.f);
 	constexpr float ReloadSeconds = 0.9f;
 	constexpr float MuzzleCandelas = 90.f;
@@ -95,9 +95,9 @@ AKeeperCharacter::AKeeperCharacter()
 	Carry->SetRelativeLocationAndRotation(CarryRest, CarryTilt);
 	Carry->SetRelativeScale3D(FVector(CarryScale));
 
-	// The scan's lens looks along its side axis; turn it to look ahead.
+	// The models point their lens along their side axis; turn them to look ahead.
 	const FRotator Ahead(0.f, -90.f, 0.f);
-	Torch = KeeperArt::AddEffect(this, TEXT("Torch"), KeeperArt::Scan(TEXT("vintage_flashlight")), FVector::ZeroVector, Carry);
+	Torch = KeeperArt::AddEffect(this, TEXT("Torch"), KeeperArt::Mesh(TEXT("SM_Torch")), FVector::ZeroVector, Carry);
 	Torch->SetRelativeRotation(Ahead);
 	Hand = KeeperArt::AddEffect(this, TEXT("Hand"), KeeperArt::Mesh(TEXT("SM_Hand")), FVector::ZeroVector, Carry);
 	Hand->SetRelativeRotation(Ahead);
@@ -115,13 +115,24 @@ AKeeperCharacter::AKeeperCharacter()
 
 	Muzzle = CreateDefaultSubobject<UPointLightComponent>(TEXT("Muzzle"));
 	Muzzle->SetupAttachment(Camera);
-	Muzzle->SetRelativeLocation(FVector(75.f, -18.f, -10.f));
+	Muzzle->SetRelativeLocation(FVector(75.f, -17.f, -8.f));
 	Muzzle->IntensityUnits = ELightUnits::Candelas;
 	Muzzle->Intensity = 0.f;
 	Muzzle->AttenuationRadius = 900.f;
 	Muzzle->LightColor = FColor(255, 90, 40);
 	Muzzle->CastShadows = false;
 	Muzzle->SetVisibility(false);
+
+	// Just enough to tell hands from the night behind them. They are drawn at half
+	// their distance, so it sits close in.
+	UPointLightComponent* Fill = CreateDefaultSubobject<UPointLightComponent>(TEXT("Fill"));
+	Fill->SetupAttachment(Camera);
+	Fill->SetRelativeLocation(FVector(6.f, 0.f, 6.f));
+	Fill->IntensityUnits = ELightUnits::Candelas;
+	Fill->Intensity = 0.035f;
+	Fill->AttenuationRadius = 55.f;
+	Fill->LightColor = FColor(170, 190, 220);
+	Fill->CastShadows = false;
 
 	Spill = CreateDefaultSubobject<UPointLightComponent>(TEXT("Spill"));
 	Spill->SetupAttachment(Carry);
@@ -405,7 +416,7 @@ void AKeeperCharacter::UpdateBeam(float DeltaSeconds)
 	}
 	const FVector Eye = Camera->GetComponentLocation();
 	const FVector Aim = GetControlRotation().Vector();
-	const float Spread = KeeperCombatRules::BeamSpread * Lens;
+	const float Cone = KeeperCombatRules::BeamSpread * Lens;
 	const float Damage = KeeperCombatRules::BeamDamage * (Has(EKeeperUpgrade::HotFilament) ? KeeperUpgradeRules::FilamentDamage : 1.f);
 	// A copy: one that burns up leaves the list.
 	const TArray<TObjectPtr<AKeeperCreature>> Ashore = Mode->GetCreatures();
@@ -420,7 +431,7 @@ void AKeeperCharacter::UpdateBeam(float DeltaSeconds)
 		float Radius = 0.f;
 		Creature->GetBody(Low, High, Radius);
 		// Walls, rocks and the tower stop it.
-		if (KeeperCombatRules::BeamHits(Eye, Aim, Low, High, Radius, KeeperCombatRules::BeamRange, Spread)
+		if (KeeperCombatRules::BeamHits(Eye, Aim, Low, High, Radius, KeeperCombatRules::BeamRange, Cone)
 			&& !GetWorld()->LineTraceTestByObjectType(Eye, Creature->GetActorLocation(), FCollisionObjectQueryParams(ECC_WorldStatic))
 			&& Creature->Burn(Damage * DeltaSeconds, true))
 		{
@@ -501,7 +512,7 @@ void AKeeperCharacter::UpdatePistol(float DeltaSeconds)
 	const float Breathe = FMath::Sin(GetWorld()->GetTimeSeconds() * 1.7f + 1.f) * 0.3f;
 	const float Dip = -FMath::Abs(FMath::Sin(StepPhase * PI)) * 1.6f * BobAmount;
 	Pistol->SetRelativeLocation(PistolRest + FVector(-7.f * Kick, 0.f, Dip + Breathe - 6.f * Broken));
-	Pistol->SetRelativeRotation(PistolTilt + FRotator(24.f * Kick - 30.f * Broken, 0.f, -14.f * Broken) + Sway);
+	Pistol->SetRelativeRotation(PistolTilt + FRotator(24.f * Kick - 11.f * Broken, 0.f, -14.f * Broken) + Sway);
 }
 
 void AKeeperCharacter::OfferUpgrade()

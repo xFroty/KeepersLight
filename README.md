@@ -39,9 +39,9 @@ There are three difficulties: *Calm*, *Keeper* (the default) and *Storm*, which 
 
 | What | Details |
 |---|---|
-| Models | The island, sea, lighthouse, shed, floodlight mast, breaker box, the steamer *Marigold*, the keeper's gloved hand, flames and rain. Built in Blender by the scripts in `Tools/blender/`. |
+| Models | The island, sea, lighthouse, shed, floodlight mast, breaker box, the steamer *Marigold*, flames and rain. Built in Blender by the scripts in `Tools/blender/`, which also pose the keeper's hands, add the glove detail and make the oilskin sleeves. |
 | The drowned | The creature's model, skeleton and its idle, walk and attack animations. |
-| Sounds | All 28: weather, sea, thunder, footsteps, generator, fire, heartbeat, foghorn, the creature's voice and the rest. Synthesized by `Tools/make_sounds.py`, with no recordings or sample libraries. |
+| Sounds | All 40: weather, sea, thunder, footsteps, generator, fire, heartbeat, foghorn, the flare pistol, explosions, the creatures' voices and the rest. Synthesized by `Tools/make_sounds.py`, with no recordings or sample libraries. |
 | Everything else | The C++ code, menus and HUD, materials, the layout of the map, the story and all text, and the icon and splash screen (taken from a frame of the game). |
 
 ### Taken from elsewhere
@@ -50,8 +50,10 @@ There are three difficulties: *Calm*, *Keeper* (the default) and *Storm*, which 
 |---|---|---|
 | 30 scanned models: cliffs and rocks, grass, dead wood, the generator, barrels, crates, jerrycan, toolbox, torch, radio, lantern, pier, buoy, lifebuoy, tyre | [Poly Haven](https://polyhaven.com) | CC0 |
 | 7 surface textures: ground, sand, mossy rock, plaster, stone wall, rusty metal, planks | [Poly Haven](https://polyhaven.com) | CC0 |
+| The hand the keeper's gloves are posed from: "Hand - Realistic" by Dan Ulrich | Blender Studio's [Human Base Meshes](https://www.blender.org/download/demo-files/) | CC0 |
+| The flare pistol and its textures, by 3dmodelscc0 | [Free CC0 Guns & Explosives Pack](https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack) | CC0 |
 | Typefaces Cinzel and EB Garamond | [Google Fonts](https://github.com/google/fonts) | SIL Open Font License |
-| The engine, its lighting and sky, the cloud material, a sphere for the floodlight lenses and the small font on distance markers | Unreal Engine 5.8, referenced rather than copied into this repository | Epic's license |
+| The engine, its lighting and sky, the cloud material, a sphere for the floodlight lenses, the cylinders that make the flare shells on the workbench and the small font on distance markers | Unreal Engine 5.8, referenced rather than copied into this repository | Epic's license |
 
 Nothing here was paid for and nothing comes from Fab. Each downloaded asset is listed with its link in [docs/assets.md](docs/assets.md).
 

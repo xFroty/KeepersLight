@@ -47,7 +47,7 @@ MODELS = {
     "old_tyre": "1k",
     "ocean_buoy": "1k",
     "modular_wooden_pier": "1k",
-    "vintage_flashlight": "1k",
+    "small_plastic_torch": "1k",
     "vintage_radio_transceiver": "1k",
 }
 

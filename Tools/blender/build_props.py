@@ -1,6 +1,11 @@
-"""Models the keeper's gloved hand, the distant steamer and the breaker box.
+"""Poses the keeper's gloved hands round the torch and the flare pistol, and models
+the distant steamer and the breaker box.
 
-    blender --background --python-exit-code 1 --python Tools/blender/build_props.py -- <output folder>
+    blender --background --python-exit-code 1 --python Tools/blender/build_props.py -- <output folder> [piece ...]
+
+The pieces are torch, hand, steamer, fusebox and flare_gun; none named means all.
+The hands are posed from the CC0 files in sources/ (see sources/SOURCES.md), and
+the torch is read from the polyhaven folder beside the output folder.
 
 Everything is exported as .glb. Material slot names are what the Unreal import
 script matches its materials against.
@@ -186,317 +191,544 @@ def export(name, objects, **extra):
 
 
 # --------------------------------------------------------------------------
-# The keeper's right hand, modelled around the scanned flashlight.
+# The keeper's hands.
 #
-# Everything is in the flashlight's own space (Blender, after the glTF import):
-# the lens looks down -Y, so the player's right is -X. Its carrying handle is a
-# flat strap 21 x 4 mm centred on x = -0.0007, z = 0.107, free of its posts from
-# y = -0.045 to 0.108, with the switch on top of its front end (y < -0.012).
-BAR_X, BAR_Z = -0.0007, 0.107
+# Both gloves are the realistic hand from Blender Studio's CC0 base meshes (see
+# sources/SOURCES.md), posed here. Each finger is closed round what it holds,
+# joint by joint, so every bone keeps its true length; the mesh is skinned to
+# those joints; whatever still dips into the held thing is pushed back out, as a
+# soft pad would be; then the leather is given its thickness, creases and seams.
+#
+# Poses are worked out x forward, y left, z up. Lengths in centimetres go through CM.
+SOURCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources")
+CM = 0.01
+HAND_SIZE = 0.95
+
+# The hand at rest, in cm: x towards the fingers, y towards the thumb, z out of the
+# back, wrist at the origin. Knuckle, middle joint, end joint and the middle of the
+# fingertip, index to little; the thumb from its root at the wrist.
+REST_JOINTS = (
+    ((9.95, 3.29, 0.30), (14.16, 4.50, 0.08), (16.71, 5.11, -0.71), (18.21, 5.47, -1.17)),
+    ((10.15, 1.03, 0.42), (14.92, 1.41, 0.15), (18.00, 1.73, -0.78), (19.72, 1.92, -1.30)),
+    ((9.96, -1.04, 0.10), (14.63, -1.36, -0.25), (17.01, -1.29, -1.32), (18.65, -1.23, -2.07)),
+    ((9.15, -3.00, -0.62), (12.87, -4.39, -1.09), (14.57, -4.84, -1.59), (15.92, -5.19, -1.99)),
+    ((3.20, 2.90, -1.10), (6.83, 6.29, -1.87), (9.09, 7.54, -2.34), (10.59, 8.37, -2.66)),
+)
+# How thick each digit is at those joints once gloved.
+THICK = ((1.28, 1.10, 0.95, 0.86), (1.32, 1.13, 0.96, 0.86), (1.26, 1.05, 0.90, 0.82),
+         (1.14, 0.95, 0.84, 0.76), (1.90, 1.34, 1.20, 1.02))
+# The mesh's face sets: tip, middle and base segment of each digit, and the nails.
+SEGMENTS = ((3, 16, 19), (4, 15, 18), (5, 14, 17), (11, 12, 13), (21, 22, 23))
+NAILS = 10
+LEATHER = 0.17  # cm
 
 
-def grip(u, y, h):
-    """u metres to the player's right of the handle, y along it towards the player, h above it."""
-    return Vector((BAR_X - u, y, BAR_Z + h))
+def cm(x, y, z):
+    return Vector((x, y, z)) * CM
 
 
-# Joints from the knuckle to the tip as (u, y, h), and the thickness at each.
-FINGERS = [
-    ([(0.027, 0.0742, 0.0150), (-0.0180, 0.0736, 0.0130), (-0.0225, 0.0722, -0.0105), (-0.0070, 0.0705, -0.0160)],
-     [0.0120, 0.0110, 0.0102, 0.0090]),
-    ([(0.026, 0.0500, 0.0170), (-0.0200, 0.0500, 0.0142), (-0.0245, 0.0500, -0.0115), (-0.0060, 0.0500, -0.0185)],
-     [0.0123, 0.0112, 0.0104, 0.0092]),
-    ([(0.028, 0.0263, 0.0155), (-0.0180, 0.0265, 0.0130), (-0.0222, 0.0271, -0.0110), (-0.0050, 0.0278, -0.0168)],
-     [0.0118, 0.0108, 0.0100, 0.0088]),
-    ([(0.034, 0.0040, 0.0112), (-0.0115, 0.0036, 0.0102), (-0.0185, 0.0047, -0.0095), (-0.0035, 0.0065, -0.0148)],
-     [0.0108, 0.0098, 0.0091, 0.0081]),
-]
-THUMB = ([(0.080, 0.070, -0.002), (0.047, 0.0915, -0.0125), (0.0225, 0.0935, -0.0215), (0.0040, 0.0845, -0.0225)],
-         [0.0190, 0.0140, 0.0118, 0.0096])
-WRIST = grip(0.097, 0.048, 0.005)
-ARM = Vector((-0.71, 0.60, -0.37)).normalized()  # from the wrist back to the elbow
+def bone_length(digit, bone):
+    a, b = REST_JOINTS[digit][bone], REST_JOINTS[digit][bone + 1]
+    return math.dist(a, b) * HAND_SIZE
 
 
-class Field:
-    """A signed distance field on a regular grid; negative is inside."""
-
-    def __init__(self, low, high, step):
-        self.low, self.step = np.array(low), step
-        self.axes = [np.arange(low[i], high[i] + step, step) for i in range(3)]
-        self.shape = tuple(len(a) for a in self.axes)
-
-    def empty(self):
-        return np.full(self.shape, 0.05, dtype=np.float32)
-
-    def window(self, centre_low, centre_high, margin):
-        slices = []
-        for i in range(3):
-            a = max(0, int((centre_low[i] - margin - self.low[i]) / self.step))
-            b = min(self.shape[i], int((centre_high[i] + margin - self.low[i]) / self.step) + 2)
-            slices.append(slice(a, b))
-        grids = np.meshgrid(*[self.axes[i][slices[i]] for i in range(3)], indexing="ij")
-        return tuple(slices), grids
-
-    def capsule(self, target, a, b, ra, rb, blend, flat=1.0, flat_axis=None):
-        """Adds a tapered capsule; `flat` squashes its section along `flat_axis`."""
-        a, b = np.array(a), np.array(b)
-        margin = max(ra, rb) + blend + 0.006
-        where, (x, y, z) = self.window(np.minimum(a, b), np.maximum(a, b), margin)
-        offset = [x - a[0], y - a[1], z - a[2]]
-        ab = b - a
-        length = max(float(ab @ ab), 1e-12)
-        t = np.clip((offset[0] * ab[0] + offset[1] * ab[1] + offset[2] * ab[2]) / length, 0.0, 1.0)
-        away = [offset[i] - t * ab[i] for i in range(3)]
-        if flat_axis is not None:
-            n = np.array(flat_axis)
-            across = away[0] * n[0] + away[1] * n[1] + away[2] * n[2]
-            away = [away[i] + across * n[i] * (1.0 / flat - 1.0) for i in range(3)]
-        d = np.sqrt(away[0] ** 2 + away[1] ** 2 + away[2] ** 2) - (ra + (rb - ra) * t)
-        if flat_axis is not None:
-            d *= (1.0 + flat) / 2.0
-        target[where] = smooth_min(target[where], d.astype(np.float32), blend)
+def rest_hand(left):
+    data = np.load(os.path.join(SOURCES, "hand_realistic.npz"))
+    verts = data["verts"].astype(np.float64) * HAND_SIZE
+    faces = [[i for i in face if i >= 0] for face in data["faces"].tolist()]
+    joints = [np.array(j) * HAND_SIZE for j in REST_JOINTS]
+    if left:
+        verts[:, 1] *= -1.0
+        for chain in joints:
+            chain[:, 1] *= -1.0
+        faces = [face[::-1] for face in faces]
+    return verts, faces, data["sets"], joints
 
 
-def smooth_min(a, b, k):
-    if k <= 0:
-        return np.minimum(a, b)
-    h = np.maximum(k - np.abs(a - b), 0.0) / k
-    return np.minimum(a, b) - h * h * k * 0.25
-
-
-def surface_nets(field, grid):
-    """Turns the zero level of the field into quads."""
-    nx, ny, nz = field.shape
-    cells = (nx - 1, ny - 1, nz - 1)
-    corners = [(i, j, k) for i in (0, 1) for j in (0, 1) for k in (0, 1)]
-    total = np.zeros(cells + (3,), dtype=np.float32)
-    count = np.zeros(cells, dtype=np.uint8)
-
-    def shifted(c):
-        return field[c[0]:nx - 1 + c[0], c[1]:ny - 1 + c[1], c[2]:nz - 1 + c[2]]
-
-    for a in corners:
-        for axis in range(3):
-            if a[axis]:
-                continue
-            b = tuple(1 if i == axis else a[i] for i in range(3))
-            fa, fb = shifted(a), shifted(b)
-            at = np.nonzero((fa < 0) != (fb < 0))
-            t = fa[at] / (fa[at] - fb[at])
-            for i in range(3):
-                total[at + (np.full(len(t), i),)] += a[i] + t * (b[i] - a[i])
-            count[at] += 1
-    used = np.nonzero(count)
-    verts = grid.low + (np.stack(used, 1) + total[used] / count[used][:, None]) * grid.step
-    index = np.full(cells, -1, dtype=np.int64)
-    index[used] = np.arange(len(verts))
-
-    quads = []
-    for axis in range(3):
-        u, v = (axis + 1) % 3, (axis + 2) % 3
-        low = [slice(1, -1)] * 3
-        high = [slice(1, -1)] * 3
-        low[axis], high[axis] = slice(0, -1), slice(1, None)
-        fa, fb = field[tuple(low)], field[tuple(high)]
-        at = np.nonzero((fa < 0) != (fb < 0))
-        base = np.stack(at, 1)
-        base[:, u] += 1
-        base[:, v] += 1
-        ring = []
-        for du, dv in ((-1, -1), (0, -1), (0, 0), (-1, 0)):
-            c = base.copy()
-            c[:, u] += du
-            c[:, v] += dv
-            ring.append(index[c[:, 0], c[:, 1], c[:, 2]])
-        q = np.stack(ring, 1)
-        flip = fa[at] >= 0
-        q[flip] = q[flip][:, ::-1]
-        quads.append(q)
-    return verts, np.concatenate(quads)
-
-
-def relax(verts, quads, rounds, amount):
-    edges = np.concatenate([quads[:, [i, (i + 1) % 4]] for i in range(4)])
+def neighbours(count, faces):
+    edges = np.array([(f[i], f[(i + 1) % len(f)]) for f in faces for i in range(len(f))])
     ends = np.concatenate([edges, edges[:, ::-1]])
-    degree = np.bincount(ends[:, 0], minlength=len(verts))[:, None]
-    for _ in range(rounds):
-        mean = np.stack([np.bincount(ends[:, 0], weights=verts[ends[:, 1], i], minlength=len(verts))
-                         for i in range(3)], 1) / np.maximum(degree, 1)
-        verts = verts + (mean - verts) * amount
-    return verts
+    return ends, np.maximum(np.bincount(ends[:, 0], minlength=count), 1)[:, None]
 
 
-def finger_frame(joint):
-    """The direction that points away from the handle at a finger joint."""
-    out = Vector((joint.x - BAR_X, 0.0, joint.z - BAR_Z))
-    return out.normalized()
+def averaged(values, ends, degree):
+    return np.stack([np.bincount(ends[:, 0], weights=values[ends[:, 1], i], minlength=len(values))
+                     for i in range(values.shape[1])], 1) / degree
 
 
-def glove_field():
-    grid = Field((-0.180, -0.016, 0.054), (0.044, 0.132, 0.160), 0.0009)
-    palm = grid.empty()
-    up = Vector((0, 0, 1))
-    knuckles = [grip(*joints[0]) for joints, _ in FINGERS]
-    for knuckle, along in zip(knuckles, (0.019, 0.007, -0.006, -0.018)):
-        grid.capsule(palm, WRIST + Vector((0, along, 0)), knuckle, 0.0178, 0.0124, 0.013)
-        grid.capsule(palm, knuckle + up * 0.0036, knuckle + up * 0.0036, 0.0106, 0.0106, 0.005)
-    # Heel of the hand, and the web between the thumb and the first finger.
-    grid.capsule(palm, WRIST + Vector((0, -0.018, -0.005)), knuckles[3] + Vector((-0.006, 0.002, -0.004)),
-                 0.0165, 0.0105, 0.012)
-    grid.capsule(palm, grip(*THUMB[0][1]), (WRIST + knuckles[0]) * 0.5, 0.0095, 0.012, 0.012)
-    # The wrist, flattened, running on into the sleeve.
-    flat_axis = (up - ARM * up.dot(ARM)).normalized()
-    grid.capsule(palm, WRIST - ARM * 0.004, WRIST + ARM * 0.048, 0.0345, 0.0345, 0.016, 0.76, flat_axis)
-
-    glove = None
-    for joints, radii, root_blend in [(j, r, 0.0075) for j, r in FINGERS] + [(THUMB[0], THUMB[1], 0.012)]:
-        points = [grip(*j) for j in joints]
-        finger = grid.empty()
-        for k in range(3):
-            grid.capsule(finger, points[k], points[k + 1], radii[k], radii[k + 1], 0.0022)
-        for k in (1, 2):
-            bump = points[k] + finger_frame(points[k]) * 0.0012
-            grid.capsule(finger, bump, bump, radii[k] * 0.99, radii[k] * 0.99, 0.003)
-        # Each digit melts into the palm but never into its neighbour.
-        joined = smooth_min(palm, finger, root_blend)
-        glove = joined if glove is None else np.minimum(glove, joined)
-    return grid, glove
+def smoothstep(low, high, value):
+    t = np.clip((value - low) / (high - low), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
 
 
-def glove_detail(verts, normals):
-    """Creases, the knuckle patch and the grain of worn leather, as a push along the normals."""
+def unit(v):
+    return v / np.linalg.norm(v)
+
+
+def skin_weights(verts, faces, sets, joints, side):
+    """Weights for the bones: forearm, palm, then three per digit, index to thumb."""
+    count = len(verts)
+    member = [set() for _ in range(count)]
+    for face, group in zip(faces, sets):
+        for i in face:
+            member[i].add(int(group))
+    weights = np.zeros((count, 17))
+    weights[:, 1] = 1.0
+
+    # The nails are a face set of their own; each belongs to the nearest fingertip.
+    nail = np.array([NAILS in member[i] for i in range(count)])
+    reach = []
+    for j in joints:
+        bone = j[3] - j[2]
+        t = np.clip((verts - j[2]) @ bone / (bone @ bone), 0.0, 1.0)
+        reach.append(np.linalg.norm(verts - j[2] - t[:, None] * bone, axis=1))
+    nail_of = np.where(nail, np.argmin(np.stack(reach), axis=0), -1)
+
+    taken = np.zeros(count)
+    best = np.full(count, 99.0)
+    for digit in range(4):
+        j = joints[digit]
+        u1, u2 = unit(j[1] - j[0]), unit(j[2] - j[1])
+        u3 = unit(j[3] - j[2])
+        s1 = (verts - j[0]) @ u1
+        lateral = np.linalg.norm(np.cross(verts - j[0], u1), axis=1)
+        own = np.array([bool(member[i] & set(SEGMENTS[digit])) for i in range(count)]) | (nail_of == digit)
+        near = (~own) & (s1 > -1.3) & (lateral < 1.7) & np.array([member[i] <= {24} for i in range(count)])
+        score = np.where(own, -1.0, np.where(near, lateral, 99.0))
+        mine = score < best
+        best[mine] = score[mine]
+        a = np.where(own, np.maximum(smoothstep(-1.2, 1.2, s1), 0.5), smoothstep(-1.2, 1.2, s1))
+        b = smoothstep(-0.6, 0.6, (verts - j[1]) @ unit(u1 + u2))
+        c = smoothstep(-0.45, 0.45, (verts - j[2]) @ unit(u2 + u3))
+        weights[mine] = 0.0
+        weights[mine, 1] = 1.0 - a[mine]
+        weights[mine, 2 + digit * 3] = (a * (1 - b))[mine]
+        weights[mine, 3 + digit * 3] = (a * b * (1 - c))[mine]
+        weights[mine, 4 + digit * 3] = (a * b * c)[mine]
+        taken[mine] = a[mine]
+
+    j = joints[4]
+    u1, u2, u3 = unit(j[1] - j[0]), unit(j[2] - j[1]), unit(j[3] - j[2])
+    t = np.clip((verts - j[0]) @ (j[1] - j[0]) / ((j[1] - j[0]) @ (j[1] - j[0])), 0.0, 1.0)
+    away = np.linalg.norm(verts - j[0] - t[:, None] * (j[1] - j[0]), axis=1)
+    outer = np.array([bool(member[i] & set(SEGMENTS[4][:2])) for i in range(count)]) | (nail_of == 4)
+    meta = smoothstep(2.9, 1.3, away) * smoothstep(-0.4, 3.0, (verts - j[0]) @ u1) * (verts[:, 1] * side > 0.6)
+    meta = np.where(outer, 1.0, meta)
+    mine = meta > taken
+    p = smoothstep(-0.8, 0.8, (verts - j[1]) @ unit(u1 + u2))
+    q = smoothstep(-0.55, 0.55, (verts - j[2]) @ unit(u2 + u3))
+    weights[mine] = 0.0
+    weights[mine, 1] = 1.0 - meta[mine]
+    weights[mine, 14] = (meta * (1 - p))[mine]
+    weights[mine, 15] = (meta * p * (1 - q))[mine]
+    weights[mine, 16] = (meta * p * q)[mine]
+
+    ends, degree = neighbours(count, faces)
+    for _ in range(3):
+        weights = weights * 0.45 + averaged(weights, ends, degree) * 0.55
+    weights /= weights.sum(1, keepdims=True)
+    forearm = smoothstep(1.8, -2.2, verts[:, 0])[:, None]
+    weights *= 1.0 - forearm
+    weights[:, 0] += forearm[:, 0]
+    return weights
+
+
+def frame_of(along, back):
+    x = along.normalized()
+    z = (back - x * back.dot(x)).normalized()
+    return Matrix((x, z.cross(x), z)).transposed()
+
+
+def dual_quaternion_skin(verts, weights, transforms):
+    """Blends rigid bone transforms without letting bent joints collapse."""
+    real, dual = [], []
+    for turn, shift in transforms:
+        q = np.array(turn.to_quaternion())
+        t = np.array(shift)
+        d = 0.5 * np.concatenate([[-t @ q[1:]], t * q[0] + np.cross(t, q[1:])])
+        real.append(q)
+        dual.append(d)
+    real, dual = np.array(real), np.array(dual)
+    lead = real[np.argmax(weights, 1)]
+    flip = np.where(lead @ real.T < 0.0, -1.0, 1.0)
+    signed = weights * flip
+    r, d = signed @ real, signed @ dual
+    length = np.linalg.norm(r, axis=1, keepdims=True)
+    r, d = r / length, d / length
+    w, v, dw, dv = r[:, :1], r[:, 1:], d[:, :1], d[:, 1:]
+    turned = verts + 2.0 * np.cross(v, np.cross(v, verts) + w * verts)
+    return turned + 2.0 * (w * dv - dw * v + np.cross(v, dv))
+
+
+class Held:
+    """The thing in the hand, as closed shells that points can be pushed out of."""
+
+    def __init__(self, objects):
+        self.shells = []
+        for obj in objects:
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            bm.transform(obj.matrix_world)
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+            bm.verts.ensure_lookup_table()
+            bm.faces.ensure_lookup_table()
+            seen = set()
+            for start in bm.faces:
+                if start.index in seen:
+                    continue
+                seen.add(start.index)
+                stack, group = [start], []
+                while stack:
+                    face = stack.pop()
+                    group.append(face)
+                    for edge in face.edges:
+                        for other in edge.link_faces:
+                            if other.index not in seen:
+                                seen.add(other.index)
+                                stack.append(other)
+                index = {}
+                for face in group:
+                    for v in face.verts:
+                        index.setdefault(v, len(index))
+                verts = [v.co.copy() for v in index]
+                self.shells.append((BVHTree.FromPolygons(verts, [[index[v] for v in f.verts] for f in group]),
+                                    Vector([min(c[i] for c in verts) for i in range(3)]),
+                                    Vector([max(c[i] for c in verts) for i in range(3)])))
+            bm.free()
+
+    @staticmethod
+    def inside(tree, point):
+        votes = 0
+        for direction in ((0.31, 0.89, 0.33), (-0.83, 0.19, 0.52), (0.27, -0.41, -0.87)):
+            ray, origin, crossings = Vector(direction).normalized(), point.copy(), 0
+            while crossings < 64:
+                spot = tree.ray_cast(origin, ray)[0]
+                if spot is None:
+                    break
+                crossings += 1
+                origin = spot + ray * 1e-5
+            votes += crossings % 2
+        return votes >= 2
+
+    def push(self, point, margin):
+        """Where a point goes if it is inside, or closer than `margin`; None if it is clear."""
+        moved = None
+        for tree, low, high in self.shells:
+            p = moved or point
+            if any(p[i] < low[i] - margin or p[i] > high[i] + margin for i in range(3)):
+                continue
+            spot, normal, _, distance = tree.find_nearest(p)
+            if self.inside(tree, p):
+                away = (spot - p).normalized() if distance > 1e-6 else normal
+                moved = spot + away * margin
+            elif distance < margin:
+                moved = spot + (p - spot).normalized() * margin
+        return moved
+
+    def cast(self, origin, direction):
+        """The farthest surface met going out from a point inside the thing."""
+        reach = 0.0
+        for tree, _, _ in self.shells:
+            start, travelled = origin.copy(), 0.0
+            for _ in range(16):
+                spot = tree.ray_cast(start, direction)[0]
+                if spot is None:
+                    break
+                travelled += (spot - start).length
+                if travelled > 0.05:
+                    break
+                reach = max(reach, travelled)
+                start = spot + direction * 1e-5
+                travelled += 1e-5
+        return reach
+
+
+def wrap(skin, start, along, angle, drift, bones, offsets):
+    """The joints of a finger closed round something.
+
+    `skin(along, angle, offset)` is a point `offset` off the held thing. The finger
+    starts at the knuckle `start`, found at (along, angle), and closes, the angle
+    falling, until each bone is spent.
+    """
+    points = [start]
+    for bone, shift, offset in zip(bones, drift, offsets):
+        along += shift
+        for _ in range(1000):
+            if (skin(along, angle, offset) - points[-1]).length >= bone * CM:
+                break
+            angle -= 0.3
+        points.append(points[-1] + (skin(along, angle, offset) - points[-1]).normalized() * (bone * CM))
+    return points
+
+
+def reach_for(digit, start, targets):
+    """A digit laid towards chosen spots, keeping its bone lengths."""
+    points = [start]
+    for bone, target in enumerate(targets):
+        points.append(points[-1] + (target - points[-1]).normalized() * (bone_length(digit, bone) * CM))
+    return points
+
+
+class Grip:
+    """One hand closed on one thing."""
+
+    def __init__(self, wrist, distal, radial, arm, left=False):
+        self.wrist = wrist
+        self.distal = distal.normalized()               # wrist to knuckles
+        self.radial = (radial - self.distal * radial.dot(self.distal)).normalized()  # towards the thumb
+        self.dorsal = (self.radial.cross(self.distal) if left else self.distal.cross(self.radial)).normalized()
+        self.arm = arm.normalized()     # wrist to elbow
+        self.left = left
+        self.side = -1.0 if left else 1.0
+        self.fingers, self.thumb, self.backs = [], None, {}
+
+    def at(self, x, y, z):
+        """A point given in the hand's own rest centimetres (y towards the thumb)."""
+        return self.wrist + (self.distal * x + self.radial * y + self.dorsal * z) * CM * HAND_SIZE
+
+    def rest_point(self, digit, joint):
+        return self.at(*REST_JOINTS[digit][joint])
+
+    def add(self, joints, backs):
+        """`backs` says which way the nail side of each of the three segments faces."""
+        digit = len(self.fingers)
+        entry = (joints, [radius * CM for radius in THICK[digit]])
+        self.backs[digit] = backs
+        if digit < 4:
+            self.fingers.append(entry)
+        else:
+            self.thumb = entry
+
+    @property
+    def digits(self):
+        return self.fingers + [self.thumb]
+
+    def knuckle_outs(self):
+        return [convex_side(self.wrist, joints[0], joints[1], self.dorsal) for joints, _ in self.fingers]
+
+    def transforms(self, joints):
+        """Bone transforms taking the rest hand (in cm) to this pose (in cm)."""
+        rest_d, rest_r, rest_n = Vector((1, 0, 0)), Vector((0, self.side, 0)), Vector((0, 0, 1))
+        palm = (Matrix((self.distal, self.radial, self.dorsal)).transposed()
+                @ Matrix((rest_d, rest_r, rest_n)))
+        wrist = self.wrist / CM
+        arm_turn = (palm @ Vector((-1, 0, 0))).rotation_difference(self.arm).to_matrix()
+        result = [(arm_turn @ palm, wrist.copy()), (palm, wrist.copy())]
+        for digit, (posed, _) in enumerate(self.digits):
+            rest = [Vector(p) for p in joints[digit]]
+            for bone in range(3):
+                # The thumb is turned on its own axis; its nail looks out to the side.
+                rest_back = Vector((0, 0.80 * self.side, 0.60)) if digit == 4 else rest_n
+                turn = (frame_of(posed[bone + 1] - posed[bone], self.backs[digit][bone])
+                        @ frame_of(rest[bone + 1] - rest[bone], rest_back).transposed())
+                result.append((turn, posed[bone] / CM - turn @ rest[bone]))
+        return result
+
+
+def posed_hand(grip, held):
+    verts, faces, sets, joints = rest_hand(grip.left)
+    # Leather has no fingernails.
+    nail = np.zeros(len(verts), dtype=bool)
+    for face, group in zip(faces, sets):
+        if group == NAILS:
+            nail[face] = True
+    ends, degree = neighbours(len(verts), faces)
+    for _ in range(2):
+        nail[ends[nail[ends[:, 0]], 1]] = True
+        verts[nail] = averaged(verts, ends, degree)[nail]
+    weights = skin_weights(verts, faces, sets, joints, grip.side)
+    posed = dual_quaternion_skin(verts, weights, grip.transforms(joints)) * CM
+
+    obj = mesh_object("glove", "Glove", posed, faces, smooth=True, uv=False)
+    normals = np.array([tuple(n.vector) for n in obj.data.vertex_normals])
+    posed = posed + normals * LEATHER * CM
+    obj.data.vertices.foreach_set("co", posed.astype(np.float32).ravel())
+    obj.data.update()
+    bpy.context.view_layer.objects.active = obj
+    modifier = obj.modifiers.new("smoother", "SUBSURF")
+    modifier.levels = modifier.render_levels = 1
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+
+    mesh = obj.data
+    faces = [list(p.vertices) for p in mesh.polygons]
+    verts = np.array([tuple(v.co) for v in mesh.vertices])
+    ends, degree = neighbours(len(verts), faces)
+
+    def clear(verts):
+        moved = np.zeros(len(verts), dtype=bool)
+        for i, v in enumerate(verts):
+            spot = held.push(Vector(v), 0.0004)
+            if spot is not None:
+                verts[i] = spot
+                moved[i] = True
+        return moved
+
+    # Press the leather flat against what it holds, and ease the edges of the dent.
+    for _ in range(3):
+        moved = clear(verts)
+        near = moved.copy()
+        near[ends[moved[ends[:, 0]], 1]] = True
+        verts[near] = verts[near] * 0.4 + averaged(verts, ends, degree)[near] * 0.6
+    clear(verts)
+    mesh.vertices.foreach_set("co", verts.astype(np.float32).ravel())
+    mesh.update()
+
+    normals = np.array([tuple(n.vector) for n in mesh.vertex_normals])
+    verts = verts + normals * glove_detail(grip, verts, normals)[:, None]
+    clear(verts)
+    mesh.vertices.foreach_set("co", verts.astype(np.float32).ravel())
+    mesh.update()
+    for polygon in mesh.polygons:
+        polygon.use_smooth = True
+    tree = BVHTree.FromPolygons([v.co.copy() for v in mesh.vertices], faces)
+    return [obj] + glove_seams(grip, tree)
+
+
+def convex_side(before, at, after, fallback):
+    """The outer side of a bent joint."""
+    out = -((before - at).normalized() + (after - at).normalized())
+    return out.normalized() if out.length > 0.2 else fallback.copy()
+
+
+def glove_detail(hand, verts, normals):
+    """Creases, the knuckle guard and the grain of worn leather, as a push along the normals."""
     push = np.zeros(len(verts))
-    for joints, radii in FINGERS + [THUMB]:
-        points = [grip(*j) for j in joints]
+    for joints, radii in hand.digits:
         for k in (1, 2):
-            joint = np.array(points[k])
-            axis = np.array(((points[k + 1] - points[k]).normalized() + (points[k] - points[k - 1]).normalized())
+            joint = np.array(joints[k])
+            axis = np.array(((joints[k + 1] - joints[k]).normalized() + (joints[k] - joints[k - 1]).normalized())
                             .normalized())
-            outward = np.array(finger_frame(points[k]))
+            outward = np.array(convex_side(joints[k - 1], joints[k], joints[k + 1], hand.dorsal))
             offset = verts - joint
             near = np.linalg.norm(offset, axis=1) < radii[k] * 1.55
             s = offset @ axis
-            back = np.clip((normals @ outward + 0.15) * 1.6, 0.0, 1.0)
-            crease = (np.exp(-((s + 0.0002) / 0.0011) ** 2) + 0.7 * np.exp(-((s - 0.0043) / 0.0011) ** 2)
-                      + 0.55 * np.exp(-((s + 0.0046) / 0.0010) ** 2))
+            facing = normals @ outward
+            back = np.clip((facing + 0.15) * 1.6, 0.0, 1.0)
+            crease = (np.exp(-((s + 0.0002) / 0.0011) ** 2) + 0.65 * np.exp(-((s - 0.0043) / 0.0011) ** 2)
+                      + 0.5 * np.exp(-((s + 0.0046) / 0.0010) ** 2))
             swell = np.exp(-((np.abs(s) - 0.0085) / 0.0035) ** 2)
-            push += near * back * (-0.00095 * crease + 0.00045 * swell)
+            push += near * back * (-0.0006 * crease + 0.0003 * swell)
+            # The fold inside the bend.
+            front = np.clip((-facing - 0.1) * 1.6, 0.0, 1.0)
+            push -= near * front * 0.0006 * np.exp(-(s / 0.0013) ** 2)
 
     # A second layer of leather over the knuckles.
-    u = BAR_X - verts[:, 0]
-    h = verts[:, 2] - BAR_Z
-    y = verts[:, 1]
-
-    def band(value, low, high, soft):
-        return np.clip((value - low) / soft, 0, 1) * np.clip((high - value) / soft, 0, 1)
-
-    patch = band(u, 0.012, 0.039, 0.002) * band(h, 0.010, 0.06, 0.004) * band(y, -0.012, 0.087, 0.003)
-    push += patch * 0.0016
+    outs = hand.knuckle_outs()
+    ridge = [joints[0] + out * radii[0] for (joints, radii), out in zip(hand.fingers, outs)]
+    ridge = [ridge[0].lerp(ridge[1], -0.4)] + ridge + [ridge[-1].lerp(ridge[-2], -0.3)]
+    nearest = np.full(len(verts), 1.0)
+    for a, b in zip(ridge, ridge[1:]):
+        start, ab = np.array(a), np.array(b - a)
+        t = np.clip((verts - start) @ ab / max(float(ab @ ab), 1e-12), 0.0, 1.0)
+        nearest = np.minimum(nearest, np.linalg.norm(verts - start - t[:, None] * ab, axis=1))
+    mean_out = np.array(sum(outs, Vector()).normalized())
+    push += np.clip((0.0120 - nearest) / 0.0022, 0, 1) * np.clip((normals @ mean_out) * 3.0, 0, 1) * 0.0009
 
     # The leather gathers where the wrist bends.
-    wrist = np.array(WRIST)
-    arm = np.array(ARM)
-    s = (verts - wrist) @ arm
-    gather = band(s, -0.016, 0.022, 0.008)
+    s = (verts - np.array(hand.wrist)) @ np.array(hand.arm)
+    gather = np.clip((s + 0.014) / 0.008, 0, 1) * np.clip((0.022 - s) / 0.008, 0, 1)
     wobble = np.array([mnoise.noise(Vector(v) * 55.0) for v in verts])
-    push += gather * 0.0011 * np.sin(s / 0.0115 * math.tau + wobble * 5.0)
+    push += gather * 0.0009 * np.sin(s / 0.0115 * math.tau + wobble * 5.0)
 
-    push += wobble * 0.0007
-    push += np.array([mnoise.noise(Vector(v) * 190.0) for v in verts]) * 0.00032
+    push += wobble * 0.0003
+    push += np.array([mnoise.noise(Vector(v) * 190.0) for v in verts]) * 0.00018
     return push
 
 
-def stitch(name, mat_name, tree, path, radius=0.00072, lift=0.00045, closed=False, sides=4):
-    """A raised seam that follows the surface under the guide points."""
-    def project(p):
+def stitch(name, mat_name, tree, path, radius=0.0007, lift=0.0004, closed=False, sides=4, down=None):
+    """A raised seam that follows the surface under the guide points.
+
+    With `down` the guide is dropped onto the surface along that direction, otherwise
+    each point takes the nearest spot.
+    """
+    def nearest(p):
         spot, normal, _, _ = tree.find_nearest(p)
         return spot + normal * lift
 
-    points = [project(Vector(p)) for p in path]
+    points = []
+    for p in path:
+        if down is not None:
+            spot, normal, _, _ = tree.ray_cast(Vector(p), down)
+            if spot is not None:
+                points.append(spot + normal * lift)
+                continue
+        points.append(nearest(Vector(p)))
     for _ in range(2):
         count = len(points)
         smoothed = list(points)
         for i in range(count) if closed else range(1, count - 1):
             smoothed[i] = (points[(i - 1) % count] + points[i] * 2 + points[(i + 1) % count]) / 4
-        points = [project(p) for p in smoothed]
+        points = [nearest(p) for p in smoothed]
     return tube(name, mat_name, points, radius, sides, closed=closed, uv=False)
 
 
-def glove_seams(tree):
+def glove_seams(hand, tree):
     parts = []
-    along_bar = Vector((0, 1, 0))
-    for joints, radii in FINGERS + [THUMB]:
-        points = [grip(*j) for j in joints]
-        path = smooth_path(points, 7)
-        sides = []
-        for side in (1.0, -1.0):
-            line = []
-            for i in range(4, len(path)):
-                t = i / (len(path) - 1) * 3
-                k = min(int(t), 2)
-                radius = radii[k] + (radii[k + 1] - radii[k]) * (t - k)
-                line.append(path[i] + (finger_frame(path[i]) * 0.55 + along_bar * 0.84 * side) * radius)
-            end = (points[3] - points[2]).normalized()
+    for digit, (joints, radii) in enumerate(hand.digits):
+        path = smooth_path(joints, 7)
+        # The thumb's first bone is buried in the palm; its seams start beyond the web.
+        start = len(path) * 2 // 5 if digit == 4 else 4
+        outs = [convex_side(joints[k - 1], joints[k], joints[k + 1], hand.dorsal) for k in (1, 2)]
+        sides = [[], []]
+        last = None
+        for i in range(start, len(path)):
+            t = i / (len(path) - 1) * 3
+            k = min(int(t), 2)
+            radius = radii[k] + (radii[k + 1] - radii[k]) * (t - k)
+            tangent = (path[min(i + 1, len(path) - 1)] - path[i - 1]).normalized()
+            out = outs[0].lerp(outs[1], min(1.0, max(0.0, t - 1.0)))
+            out = (out - tangent * out.dot(tangent)).normalized()
+            lateral = out.cross(tangent).normalized()
+            for line, side in zip(sides, (1.0, -1.0)):
+                line.append(path[i] + (out * 0.5 + lateral * 0.87 * side) * radius)
+            last = (out, lateral, tangent)
+        out, lateral, tangent = last
+        for line, side in zip(sides, (1.0, -1.0)):
             for angle in (30, 60, 90):
                 a = math.radians(angle)
-                line.append(points[3] + ((finger_frame(points[3]) * 0.55 + along_bar * 0.84 * side) * math.cos(a)
-                                         + end * math.sin(a)) * radii[3])
-            sides.append(line)
+                line.append(joints[3] + ((out * 0.5 + lateral * 0.87 * side) * math.cos(a)
+                                         + tangent * math.sin(a)) * radii[3])
         parts.append(stitch("seam", "Glove", tree, sides[0] + list(reversed(sides[1]))[1:]))
 
-    # The three stitched ribs on the back of the hand.
-    for start, end in ((0.058, 0.062), (0.049, 0.038), (0.040, 0.015)):
-        a, b = grip(0.084, start, 0.040), grip(0.040, end, 0.040)
-        parts.append(stitch("rib", "Glove", tree, [a.lerp(b, i / 12) for i in range(13)], radius=0.00105))
-    # Edge of the knuckle patch, and the hem at the wrist.
-    parts.append(stitch("patch", "Glove", tree, [grip(0.0395, -0.002 + i * 0.0042, 0.034) for i in range(20)]))
-    side = ARM.cross(Vector((0, 0, 1))).normalized()
-    over = side.cross(ARM).normalized()
-    ring = [WRIST + ARM * 0.006 + (side * math.cos(i / 40 * math.tau) * 0.043
-                                   + over * math.sin(i / 40 * math.tau) * 0.034) for i in range(40)]
-    parts.append(stitch("hem", "Glove", tree, ring, radius=0.0016, lift=0.0006, closed=True))
+    # The three stitched ribs on the back of the hand, and the edge of the knuckle guard.
+    w, d, r, n = hand.wrist, hand.distal, hand.radial, hand.dorsal
+    knuckles = [joints[0] for joints, _ in hand.fingers]
+    for i, across in enumerate((0.010, -0.001, -0.012)):
+        a = w + d * 0.018 + r * across + n * 0.05
+        b = (knuckles[i] + knuckles[i + 1]) * 0.5 - d * 0.017 + n * 0.05
+        parts.append(stitch("rib", "Glove", tree, [a.lerp(b, k / 12) for k in range(13)], radius=0.00095, down=-n))
+    edge = [knuckle - d * 0.0125 + n * 0.05 for knuckle in knuckles]
+    edge = [edge[0].lerp(edge[1], -0.35)] + edge + [edge[-1].lerp(edge[-2], -0.3)]
+    parts.append(stitch("guard", "Glove", tree, smooth_path(edge, 6), down=-n))
+    # The hem at the wrist.
+    over = (n - hand.arm * n.dot(hand.arm)).normalized()
+    side = hand.arm.cross(over).normalized()
+    ring = [w + hand.arm * 0.006 + side * math.cos(i / 40 * math.tau) * 0.040
+            + over * math.sin(i / 40 * math.tau) * 0.031 for i in range(40)]
+    parts.append(stitch("hem", "Glove", tree, ring, radius=0.0015, lift=0.0005, closed=True))
     return parts
 
 
-def build_glove():
-    grid, field = glove_field()
-    verts, quads = surface_nets(field, grid)
-    verts = relax(verts, quads, 4, 0.55)
-    obj = mesh_object("glove", "Glove", verts, quads.tolist(), smooth=True, uv=False)
-    normals = np.array([tuple(n.vector) for n in obj.data.vertex_normals])
-    verts = verts + normals * glove_detail(verts, normals)[:, None]
-    obj.data.vertices.foreach_set("co", verts.astype(np.float32).ravel())
-    obj.data.update()
-
-    bpy.context.view_layer.objects.active = obj
-    modifier = obj.modifiers.new("fewer", "DECIMATE")
-    modifier.ratio = 12000 / (len(quads) * 2)
-    modifier.use_collapse_triangulate = True
-    bpy.ops.object.modifier_apply(modifier=modifier.name)
-    for polygon in obj.data.polygons:
-        polygon.use_smooth = True
-
-    tree = BVHTree.FromPolygons([v.co.copy() for v in obj.data.vertices],
-                                [list(p.vertices) for p in obj.data.polygons])
-    return [obj] + glove_seams(tree)
-
-
 class Sleeve:
-    """The oilskin sleeve as a surface of (distance from the cuff, angle from the top)."""
+    """The oilskin sleeve as a surface of (distance from the cuff, angle from the back of the wrist)."""
 
     SIDES = 44
     # Creases: where, which side is deepest, how slanted, how deep, how wide.
     # Each one only bites into one side, so no two run all the way round.
-    FOLDS = [(0.068, 0.5, 0.009, 0.0048, 0.0062), (0.087, 2.5, 0.022, 0.0062, 0.0070),
-             (0.108, 5.5, 0.024, 0.0056, 0.0072), (0.158, 1.2, 0.046, 0.0054, 0.0095),
-             (0.214, 3.9, 0.030, 0.0085, 0.0092), (0.252, 2.4, 0.040, 0.0095, 0.0105),
-             (0.272, 4.9, 0.020, 0.0080, 0.0090), (0.330, 1.7, 0.052, 0.0062, 0.0120),
-             (0.395, 5.1, 0.040, 0.0058, 0.0140)]
+    FOLDS = [(0.068, 0.5, 0.009, 0.0036, 0.0062), (0.087, 2.5, 0.022, 0.0046, 0.0070),
+             (0.108, 5.5, 0.024, 0.0044, 0.0072), (0.158, 1.2, 0.046, 0.0044, 0.0095),
+             (0.214, 3.9, 0.030, 0.0070, 0.0092), (0.252, 2.4, 0.040, 0.0080, 0.0105),
+             (0.272, 4.9, 0.020, 0.0070, 0.0090), (0.330, 1.7, 0.052, 0.0055, 0.0120),
+             (0.395, 5.1, 0.040, 0.0050, 0.0140)]
 
-    def __init__(self):
-        elbow = WRIST + ARM * 0.255
-        onward = (ARM + Vector((-0.05, 0.30, -0.55))).normalized()
-        self.path = smooth_path([WRIST + ARM * 0.017, WRIST + ARM * 0.135, elbow,
+    def __init__(self, hand):
+        arm, wrist = hand.arm, hand.wrist
+        self.back = hand.dorsal
+        # Angles run the other way round a left arm.
+        self.turn = -1.0 if hand.left else 1.0
+        elbow = wrist + arm * 0.255
+        onward = (arm + Vector((-0.2, 0.0, -0.55))).normalized()
+        self.path = smooth_path([wrist + arm * 0.014, wrist + arm * 0.13, elbow,
                                  elbow + onward * 0.125, elbow + onward * 0.245], 40)
         self.lengths = [0.0]
         for a, b in zip(self.path, self.path[1:]):
@@ -508,32 +740,35 @@ class Sleeve:
         a, b = self.path[i], self.path[i + 1]
         t = (s - self.lengths[i]) / (self.lengths[i + 1] - self.lengths[i])
         tangent = (b - a).normalized()
-        top = (Vector((0, 0, 1)) - tangent * tangent.z).normalized()
+        top = (self.back - tangent * tangent.dot(self.back)).normalized()
         return a.lerp(b, t), tangent, top, tangent.cross(top)
 
     def radius(self, s, angle):
         base = float(np.interp(s, [0.0, 0.02, 0.055, 0.10, 0.18, 0.25, 0.30, 0.38, 0.47],
-                               [0.0420, 0.0424, 0.0462, 0.0520, 0.0550, 0.0600, 0.0625, 0.0630, 0.0640]))
+                               [0.0354, 0.0357, 0.0385, 0.0432, 0.0485, 0.0545, 0.0578, 0.0590, 0.0600]))
         if s < 0.0225:
-            return base + 0.0019  # the doubled hem
+            return base + 0.0017  # the doubled hem
         loose = min(1.0, max(0.0, (s - 0.052) / 0.03))
         fold = 0.0
         for where, side, slant, depth, width in self.FOLDS:
             x = s - where - slant * math.sin(angle - side)
             strength = 0.06 + 0.94 * max(0.0, math.cos(angle - side)) ** 1.5
             fold += depth * strength * (math.exp(-(x / width) ** 2) - 0.6 * math.exp(-((x - 1.7 * width) / width) ** 2))
-        drape = 0.0032 * math.sin(3 * angle + s * 23.0) * math.sin(s * 13.0 + angle)
-        lumps = (mnoise.noise(Vector((math.cos(angle) * 1.8, math.sin(angle) * 1.8, s * 19.0))) * 0.0048
-                 + mnoise.noise(Vector((math.cos(angle) * 4.5, math.sin(angle) * 4.5, s * 46.0))) * 0.0018)
+        drape = 0.0026 * math.sin(3 * angle + s * 23.0) * math.sin(s * 13.0 + angle)
+        lumps = (mnoise.noise(Vector((math.cos(angle) * 1.8, math.sin(angle) * 1.8, s * 19.0))) * 0.0038
+                 + mnoise.noise(Vector((math.cos(angle) * 4.5, math.sin(angle) * 4.5, s * 46.0))) * 0.0014)
         return base + loose * (fold + drape + lumps)
 
     def point(self, s, angle, extra=0.0, radius=None):
         centre, _, top, side = self.frame(s)
-        out = top * math.cos(angle) + side * math.sin(angle)
+        # A wrist is wider than it is thick; the sleeve rounds out further up.
+        flat = float(np.interp(s, [0.0, 0.05, 0.14], [0.82, 0.85, 1.0]))
+        out = top * math.cos(angle) * flat + side * math.sin(angle)
         r = self.radius(s, angle) if radius is None else radius
         # Heavy cloth hangs below the arm.
-        sag = float(np.interp(s, [0.0, 0.05, 0.2, 0.3, 0.47], [0.0, 0.002, 0.012, 0.017, 0.018]))
-        return centre + out * (r + extra) - Vector((0, 0, sag * (0.5 - 0.5 * math.cos(angle))))
+        sag = float(np.interp(s, [0.0, 0.05, 0.2, 0.3, 0.47], [0.0, 0.001, 0.009, 0.014, 0.016]))
+        low = max(0.0, -out.z)
+        return centre + out * (r + extra) - Vector((0, 0, sag * low))
 
     def loft(self, name, mat_name, rings, close_start=False, close_end=False):
         verts, faces = [], []
@@ -565,26 +800,26 @@ class Sleeve:
             return lambda angle: self.point(s, angle, extra, radius)
 
         # The mouth of the cuff turns inward before running down the outside.
-        rings = [ring(0.034, 0.0305), ring(0.004, 0.0335), ring(-0.0012, 0.0405), ring(0.0, extra=-0.0008)]
+        rings = [ring(0.034, 0.0292), ring(0.004, 0.0310), ring(-0.0012, 0.0343), ring(0.0, extra=-0.0008)]
         rings += [ring(s) for s in stations[1:]]
         parts = [self.loft("sleeve", "Sleeve", rings, close_end=True)]
 
         # Welded seams along the top and under the arm.
         for angle in (1.25, 4.35):
-            path = [self.point(s, angle, 0.0006) for s in stations[3:]]
-            parts.append(tube("weld", "Sleeve", path, 0.0017, 4, uv=False))
+            path = [self.point(s, angle * self.turn, 0.0006) for s in stations[3:]]
+            parts.append(tube("weld", "Sleeve", path, 0.0016, 4, uv=False))
         parts.append(tube("hemline", "SleeveTrim",
                           [self.point(0.0205, i / 44 * math.tau, 0.0002) for i in range(44)],
                           0.0009, 4, closed=True, uv=False))
 
         # Cuff strap, its loose tongue and the press stud.
-        parts.append(self.loft("strap", "SleeveTrim", [ring(0.0285, extra=-0.001), ring(0.0295, extra=0.0030),
-                                                       ring(0.0505, extra=0.0030), ring(0.0515, extra=-0.001)]))
-        parts.append(self.tongue(0.15, 1.30, 0.031, 0.049))
-        centre = self.point(0.040, 0.98, 0.0062)
-        outward = (self.point(0.040, 0.98, 0.02) - centre).normalized()
-        parts.append(revolve("stud", "SleeveTrim", [(0.0068, 0.0), (0.0066, 0.0022), (0.0045, 0.0034),
-                                                    (0.0016, 0.0038)], 14, centre, outward))
+        parts.append(self.loft("strap", "SleeveTrim", [ring(0.0285, extra=-0.001), ring(0.0295, extra=0.0022),
+                                                       ring(0.0455, extra=0.0022), ring(0.0465, extra=-0.001)]))
+        parts.append(self.tongue(0.15 * self.turn, 1.30 * self.turn, 0.031, 0.044))
+        centre = self.point(0.0375, 0.98 * self.turn, 0.0052)
+        outward = (self.point(0.0375, 0.98 * self.turn, 0.02) - centre).normalized()
+        parts.append(revolve("stud", "SleeveTrim", [(0.0062, 0.0), (0.0060, 0.0020), (0.0042, 0.0031),
+                                                    (0.0015, 0.0035)], 14, centre, outward))
         return parts
 
     def tongue(self, start, end, near, far):
@@ -593,19 +828,19 @@ class Sleeve:
         for i in range(steps + 1):
             t = i / steps
             angle = start + (end - start) * t
-            pinch = 0.0045 * max(0.0, (t - 0.75) / 0.25) ** 2  # rounded end
-            lift = 0.0058 + 0.0016 * t * t
+            pinch = 0.0042 * max(0.0, (t - 0.75) / 0.25) ** 2  # rounded end
+            lift = 0.0048 + 0.0014 * t * t
             for s, extra in ((near + pinch, 0.002), (near + pinch + 0.001, lift),
                              (far - pinch - 0.001, lift), (far - pinch, 0.002)):
                 verts.append(self.point(s, angle, extra))
         for i in range(steps):
             for k in range(3):
                 a, b = i * 4 + k, (i + 1) * 4 + k
-                faces.append((a, b, b + 1, a + 1))
+                face = (a, b, b + 1, a + 1)
+                faces.append(face if end > start else tuple(reversed(face)))
         faces.append((0, 1, 2, 3))
         faces.append(tuple(steps * 4 + k for k in (3, 2, 1, 0)))
-        obj = mesh_object("tongue", "SleeveTrim", verts, faces, uv=False)
-        return obj
+        return mesh_object("tongue", "SleeveTrim", verts, faces, uv=False)
 
 
 def smart_uv(obj):
@@ -620,11 +855,137 @@ def smart_uv(obj):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
+def imported(operator, path):
+    """The meshes an importer adds, with their placement baked in."""
+    before = set(bpy.data.objects)
+    operator(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    bpy.context.view_layer.update()
+    meshes = [(o, o.matrix_world.copy()) for o in new if o.type == "MESH"]
+    for obj, world in meshes:
+        obj.parent = None
+        obj.data.transform(world)
+        obj.matrix_world = Matrix.Identity(4)
+    for obj in new:
+        if obj.type != "MESH":
+            bpy.data.objects.remove(obj)
+    return [obj for obj, _ in meshes]
+
+
+# --------------------------------------------------------------------------
+# The keeper's torch is Poly Haven's CC0 "small_plastic_torch". In the scan's own
+# space the lens looks down -y, so the player's right is -x; the hand is exported
+# in that space too, and the game turns both to look ahead.
+TORCH_SCAN = os.path.join(os.path.dirname(OUT), "polyhaven", "models", "small_plastic_torch",
+                          "small_plastic_torch.gltf")
+TORCH_RADIUS = 2.03  # of the barrel, cm
+TORCH_ROLL = 38.0    # how far torch and fist are turned over to the player's right
+TO_AHEAD = Matrix.Rotation(math.radians(90), 4, "Z")  # scan space to x forward
+
+
+def load_torch():
+    """The scanned torch, x forward and turned for the fist, without its wrist cord."""
+    if not os.path.exists(TORCH_SCAN):
+        raise RuntimeError("Missing %s: run Tools/fetch_assets.py with small_plastic_torch listed" % TORCH_SCAN)
+    obj = imported(bpy.ops.import_scene.gltf, TORCH_SCAN)[0]
+
+    # Faces that share a spot belong together; the cord and its slider hang clear of the body.
+    mesh = obj.data
+    spot = [tuple(round(c, 5) for c in v.co) for v in mesh.vertices]
+    root = {}
+
+    def find(key):
+        while root.setdefault(key, key) != key:
+            root[key] = root[root[key]]
+            key = root[key]
+        return key
+
+    for polygon in mesh.polygons:
+        first = find(spot[polygon.vertices[0]])
+        for i in polygon.vertices[1:]:
+            root[find(spot[i])] = first
+    widest = {}
+    for i, v in enumerate(mesh.vertices):
+        key = find(spot[i])
+        widest[key] = max(widest.get(key, -1.0), v.co.x)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.verts.ensure_lookup_table()
+    cord = [v for v in bm.verts if widest[find(spot[v.index])] > 0.029]
+    bmesh.ops.delete(bm, geom=cord, context="VERTS")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.transform(Matrix.Rotation(math.radians(TORCH_ROLL), 4, "X") @ TO_AHEAD)
+    return obj
+
+
+def torch():
+    reset()
+    obj = load_torch()
+    obj.data.transform(TO_AHEAD.inverted())
+    obj.name = obj.data.name = "SM_Torch"
+    # Only the slot names travel: the game dresses this with the scan's own materials,
+    # so each scanned material is swapped for an empty one of the same name.
+    for i, scanned in enumerate(list(obj.data.materials)):
+        wanted = scanned.name
+        scanned.name = wanted + "_scan"
+        obj.data.materials[i] = bpy.data.materials.new(wanted)
+    export("SM_Torch", [obj])
+
+
+def torch_skin(x, angle, offset):
+    """A spot `offset` off the barrel; angles run from the player's right to the top."""
+    a = math.radians(angle - TORCH_ROLL)
+    radius = TORCH_RADIUS + offset
+    return cm(x, -radius * math.cos(a), radius * math.sin(a))
+
+
+def away_from_barrel(a, b):
+    middle = (a + b) * 0.5
+    return Vector((0.0, middle.y, middle.z)).normalized()
+
+
+def torch_grip():
+    """The right fist: fingers under and round the barrel, the thumb along the top to the switch."""
+    roll = Matrix.Rotation(math.radians(TORCH_ROLL), 3, "X")
+    slant = math.radians(50)  # of the barrel across the palm
+    distal = Vector((math.sin(slant), 0.0, -math.cos(slant)))
+    radial = Vector((math.cos(slant), 0.0, math.sin(slant)))
+    middle_knuckle = cm(0.1, -(TORCH_RADIUS + 1.55), 0.0)
+    x, y, z = REST_JOINTS[1][0]
+    wrist = middle_knuckle - (distal * x + radial * y + distal.cross(radial) * z) * CM * HAND_SIZE
+    # The wrist is cocked towards the little finger, so the forearm runs back almost
+    # alongside the barrel, a little out to the right: on screen it leaves by the
+    # lower right corner.
+    grip = Grip(roll @ wrist, roll @ distal, roll @ radial, Vector((-0.98, -0.18, 0.02)))
+
+    drift = ((0.55, 0.25, 0.05), (0.65, 0.30, 0.05), (0.75, 0.35, 0.10), (0.85, 0.45, 0.15))
+    cup = (0.0, 0.0, 0.2, 0.5)  # the ring and little fingers' side of the palm curls round
+    for digit in range(4):
+        knuckle = grip.rest_point(digit, 0)
+        knuckle -= Vector((0.0, knuckle.y, knuckle.z)).normalized() * cup[digit] * CM
+        along = knuckle.x / CM
+        angle = math.degrees(math.atan2(knuckle.z, -knuckle.y)) + TORCH_ROLL
+        joints = wrap(torch_skin, knuckle, along, angle, drift[digit],
+                      [bone_length(digit, k) for k in range(3)], [r * 0.86 for r in THICK[digit][1:]])
+        grip.add(joints, [away_from_barrel(joints[k], joints[k + 1]) for k in range(3)])
+    thumb = reach_for(4, grip.rest_point(4, 0),
+                      [torch_skin(-0.9, 66, 1.85), torch_skin(1.3, 83, 1.15), torch_skin(3.2, 91, 1.45)])
+    grip.add(thumb, [(grip.radial * 0.7 + grip.dorsal * 0.7).normalized()]
+             + [away_from_barrel(thumb[k], thumb[k + 1]) for k in (1, 2)])
+    return grip
+
+
 def hand():
     reset()
-    hand_obj = join("SM_Hand", build_glove() + Sleeve().parts())
-    smart_uv(hand_obj)
-    export("SM_Hand", [hand_obj])
+    held_object = load_torch()
+    held = Held([held_object])
+    bpy.data.objects.remove(held_object)
+    grip = torch_grip()
+    result = join("SM_Hand", posed_hand(grip, held) + Sleeve(grip).parts())
+    result.data.transform(TO_AHEAD.inverted())
+    smart_uv(result)
+    export("SM_Hand", [result])
 
 
 # --------------------------------------------------------------------------
@@ -1088,51 +1449,99 @@ def fusebox():
 
 
 # --------------------------------------------------------------------------
-# The flare pistol in the keeper's left hand: barrel along +X, origin at the top
-# of the grip. The thumb lies on -Y, which Unreal turns to the player's side.
-def grip_x(z):
-    return -0.045 + (z + 0.028) * 0.32
+# The flare pistol (CC0, see sources/SOURCES.md) and the left hand on it: barrel
+# along +x, the origin in the top of the grip. The thumb lies on -y, which Unreal
+# turns to the player's side.
+
+# Down the middle of the curved grip, (x, z) in cm.
+GRIP_LINE = ((-4.9, 0.9), (-7.3, -1.3), (-9.0, -3.7), (-9.8, -6.1), (-9.7, -8.5))
+
+
+def load_flare_gun():
+    parts = imported(bpy.ops.import_scene.fbx, os.path.join(SOURCES, "flare_gun.fbx"))
+    skin = material("FlareGun")
+    # The model comes broken open for loading; swing the barrel shut about its hinge.
+    hinge = Vector((0.0, 0.0657, -0.0019))
+    shut = (Matrix.Translation(hinge) @ Matrix.Rotation(math.radians(37.0), 4, "X")
+            @ Matrix.Translation(-hinge))
+    place = Matrix.Translation((0.0, 0.0, 0.007)) @ Matrix.Rotation(math.radians(-90), 4, "Z")
+    for obj in parts:
+        if obj.name.startswith("Barrel"):
+            obj.data.transform(shut)
+        obj.data.transform(place)
+        obj.data.materials.clear()
+        obj.data.materials.append(skin)
+        obj.data.uv_layers[0].name = "UVMap"
+    return parts
+
+
+def grip_station(s):
+    """The point `s` cm down the grip and the direction that faces its front strap."""
+    points = [Vector((x, 0.0, z)) for x, z in GRIP_LINE]
+    for a, b in zip(points, points[1:]):
+        length = (b - a).length
+        if s <= length or b == points[-1]:
+            t = (b - a) / length
+            return a + t * s, Vector((-t.z, 0.0, t.x))
+        s -= length
+
+
+def grip_coordinates(point):
+    """Where a point near the grip sits: how far down it and how far round it."""
+    best = min((((grip_station(i * 0.05)[0] - point / CM).xz.length, i * 0.05) for i in range(240)))
+    s = best[1]
+    centre, front = grip_station(s)
+    away = point / CM - centre
+    return s, math.degrees(math.atan2(away.y, away.dot(front)))
+
+
+def pistol_grip(held):
+    """The left hand: three fingers round the grip, the forefinger on the trigger, the thumb along the near side."""
+    distal = Vector((0.92, 0.0, -0.39))
+    radial = Vector((0.39, 0.0, 0.92))
+    # The forearm runs back and a little out to the left, leaving by the lower left corner.
+    grip = Grip(cm(-14.3, 2.75, -0.1), distal, radial, Vector((-0.97, 0.18, -0.12)), left=True)
+
+    def grip_skin(s, angle, offset):
+        centre, front = grip_station(s)
+        a = math.radians(angle)
+        out = front * math.cos(a) + Vector((0.0, 1.0, 0.0)) * math.sin(a)
+        return centre * CM + out * (held.cast(centre * CM, out) + offset * CM)
+
+    index = reach_for(0, grip.rest_point(0, 0), [cm(-0.6, 2.6, -2.1), cm(1.5, 1.7, -2.4), cm(1.3, -0.2, -2.4)])
+    grip.add(index, [Vector((0, 1, 0)), Vector((0.45, 0.9, 0)).normalized(), Vector((1, 0.1, 0)).normalized()])
+    drift = ((0.20, 0.10, 0.05), (0.15, 0.10, 0.00), (0.05, 0.00, 0.00))
+    for digit, shift in zip((1, 2, 3), drift):
+        knuckle = grip.rest_point(digit, 0)
+        s, angle = grip_coordinates(knuckle)
+        joints = wrap(grip_skin, knuckle, s, angle, shift, [bone_length(digit, k) for k in range(3)],
+                      [r * 0.86 for r in THICK[digit][1:]])
+        backs = []
+        for k in range(3):
+            middle = (joints[k] + joints[k + 1]) * 0.5 / CM
+            centre = grip_station(grip_coordinates(middle * CM)[0])[0]
+            backs.append((middle - centre).normalized())
+        grip.add(joints, backs)
+    thumb = reach_for(4, grip.rest_point(4, 0), [cm(-7.2, -1.9, 1.5), cm(-4.9, -2.65, 2.0), cm(-3.0, -2.6, 2.3)])
+    grip.add(thumb, [(grip.radial * 0.7 + grip.dorsal * 0.7).normalized(),
+                     Vector((0, -1, 0.25)).normalized(), Vector((0, -1, 0.25)).normalized()])
+    return grip
 
 
 def flare_gun():
     reset()
-    parts = [revolve("barrel", "FlareBody", [(0.021, 0.0), (0.021, 0.128), (0.0245, 0.134), (0.0245, 0.152),
-                                              (0.0165, 0.153), (0.0165, 0.09)], 20, (0.02, 0, 0.046), (1, 0, 0))]
-    parts.append(block("frame", "FlareBody", (0.085, 0.032, 0.045), (-0.005, 0, 0.039), bevel=0.008))
-    parts.append(block("hinge", "Metal", (0.016, 0.038, 0.016), (0.028, 0, 0.026), bevel=0.004))
-    parts.append(block("hammer", "Metal", (0.013, 0.012, 0.032), (-0.05, 0, 0.068),
-                       Matrix.Rotation(math.radians(-28), 3, "Y"), bevel=0.004))
-    parts.append(block("sight", "Metal", (0.008, 0.004, 0.009), (0.162, 0, 0.073), bevel=0.001))
-    lean = Matrix.Rotation(math.radians(18), 3, "Y")
-    parts.append(block("grip", "Wood", (0.036, 0.03, 0.108), (-0.045, 0, -0.03), lean, bevel=0.01))
-    parts.append(tube("guard", "Metal", smooth_path([(0.036, 0, 0.018), (0.035, 0, -0.003), (0.019, 0, -0.014),
-                                                     (-0.002, 0, -0.012), (-0.018, 0, 0.0)], 4), 0.0028, 8))
-    parts.append(rod("trigger", "Metal", (0.013, 0, 0.018), (0.006, 0, -0.003), 0.0032, 8))
-
-    # A gloved left hand closed round the grip.
-    parts.append(block("palm", "Glove", (0.044, 0.056, 0.088), (-0.071, 0.002, -0.032), lean, bevel=0.019, segments=3))
-    for index, radius in enumerate((0.0108, 0.0101, 0.0091)):
-        z = -0.019 - index * 0.022
-        x = grip_x(z)
-        parts.append(tube("finger", "Glove", smooth_path(
-            [(x - 0.02, 0.024, z), (x + 0.012, 0.026, z), (x + 0.028, 0.008, z - 0.002),
-             (x + 0.024, -0.015, z - 0.004), (x + 0.004, -0.025, z - 0.005)], 5), radius, 10))
-    parts.append(tube("index", "Glove", smooth_path(
-        [(-0.062, 0.022, 0.004), (-0.025, 0.026, 0.008), (0.002, 0.018, 0.006), (0.012, 0.004, 0.003)], 5), 0.0098, 10))
-    parts.append(tube("thumb", "Glove", smooth_path(
-        [(-0.074, -0.026, -0.012), (-0.05, -0.031, 0.014), (-0.022, -0.026, 0.028), (-0.004, -0.021, 0.033)], 5), 0.0115, 10))
-    parts.append(tube("wrist", "Glove", [(-0.082, 0.002, -0.045), (-0.132, 0.008, -0.078)], 0.031, 16))
-    parts.append(tube("cuff", "SleeveTrim", [(-0.124, 0.007, -0.073), (-0.152, 0.011, -0.091)], 0.044, 18))
-    parts.append(tube("sleeve", "Sleeve", smooth_path(
-        [(-0.147, 0.01, -0.088), (-0.235, 0.028, -0.14), (-0.37, 0.07, -0.205)], 6), 0.048, 18))
-
-    gun = join("SM_FlareGun", parts)
-    smart_uv(gun)
-    export("SM_FlareGun", [gun])
+    gun = load_flare_gun()
+    held = Held(gun)
+    grip = pistol_grip(held)
+    arm = join("arm", posed_hand(grip, held) + Sleeve(grip).parts())
+    # The pistol keeps its own UVs, so only the hand is unwrapped.
+    smart_uv(arm)
+    result = join("SM_FlareGun", [arm] + gun)
+    export("SM_FlareGun", [result])
 
 
-hand()
-steamer()
-fusebox()
-flare_gun()
+BUILDERS = {"torch": torch, "hand": hand, "steamer": steamer, "fusebox": fusebox, "flare_gun": flare_gun}
+# Naming pieces after the output folder builds only those.
+for piece in sys.argv[sys.argv.index("--") + 2:] or list(BUILDERS):
+    BUILDERS[piece]()
 print("PROPS DONE")

@@ -24,6 +24,10 @@ SCANS = ART + "/Scans"
 CREATURE = ART + "/Creature"
 TEXTURES = ART + "/Textures"
 
+# Our own Blender pieces. The torch is imported later: it wears a scan's materials.
+MODELLED = ("SM_Island", "SM_Sea", "SM_Lighthouse", "SM_Lens", "SM_Flames", "SM_Rain", "SM_Shed", "SM_Mast",
+            "SM_Hand", "SM_Steamer", "SM_FuseBox", "SM_FlareGun")
+
 # Scans dense enough to be worth Nanite. Grass stays out: it is masked and tiny.
 NO_NANITE = ("grass_medium_01", "grass_medium_02")
 
@@ -85,6 +89,16 @@ def import_textures():
                 texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
                 texture.set_editor_property("srgb", False)
             library.save_loaded_asset(texture)
+
+    # The flare pistol's maps are kept beside the script that models it.
+    compression = unreal.TextureCompressionSettings
+    for name, kind, srgb in (("flare_gun_color.jpg", compression.TC_DEFAULT, True),
+                             ("flare_gun_normal.png", compression.TC_NORMALMAP, False),
+                             ("flare_gun_rough_metal.png", compression.TC_MASKS, False)):
+        path = TEXTURES + "/" + os.path.splitext(name)[0]
+        if not library.does_asset_exist(path):
+            import_file(os.path.join(HERE, "blender", "sources", name), TEXTURES)
+        own_texture(library.load_asset(path), srgb, kind)
 
 
 def import_scans(report):
@@ -194,10 +208,9 @@ def move_to(path, target):
             raise RuntimeError("Could not move %s to %s" % (path, target))
 
 
-def import_models(built, report):
-    """The pieces modelled by our own Blender scripts."""
-    for name in ("SM_Island", "SM_Sea", "SM_Lighthouse", "SM_Lens", "SM_Flames", "SM_Rain", "SM_Shed", "SM_Mast",
-                 "SM_Hand", "SM_Steamer", "SM_FuseBox", "SM_FlareGun"):
+def import_models(built, report, names=MODELLED):
+    """The pieces that come out of our own Blender scripts."""
+    for name in names:
         staging = ART + "/Staging/" + name
         import_file(os.path.join(SOURCE, "models", name + ".glb"), staging)
         meshes = assets_in(staging, "StaticMesh")
@@ -220,6 +233,16 @@ def import_models(built, report):
         library.save_loaded_asset(mesh)
         library.delete_directory(staging)
         report[name] = bounds_of(mesh)
+
+
+def import_torch(report):
+    """The torch as the fist holds it: the scan without its wrist cord, in the scan's own materials."""
+    scanned = {}
+    for path in assets_in(SCANS + "/small_plastic_torch", "StaticMesh"):
+        for slot in library.load_asset(path).get_editor_property("static_materials"):
+            name = str(slot.get_editor_property("material_slot_name"))
+            scanned[name] = slot.get_editor_property("material_interface")
+    import_models(scanned, report, ("SM_Torch",))
 
 
 def import_creature(built, report):
@@ -269,6 +292,7 @@ def main():
     import_creature(built, report)
     import_scans(report)
     finish_scan_materials(built)
+    import_torch(report)
     library.delete_directory(ART + "/Staging")
     with open(os.path.join(SOURCE, "import_report.json"), "w") as handle:
         json.dump(report, handle, indent=1)

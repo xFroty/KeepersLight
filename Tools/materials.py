@@ -454,6 +454,19 @@ return normalize(float3(-Slope * %.2f, 1));
     return g.finish()
 
 
+def mapped(folder, name, textures, source):
+    """A modelled prop with maps of its own: colour, normal, and roughness (G) packed with metal (B)."""
+    g = Graph(folder, name)
+    color = g.sample(textures(source, "color"), "Diffuse")
+    normal = g.sample(textures(source, "normal"), "nor_dx")
+    packed = g.sample(textures(source, "rough_metal"), "Rough")
+    g.to(color, P.MP_BASE_COLOR, "RGB")
+    g.to(packed, P.MP_ROUGHNESS, "G")
+    g.to(packed, P.MP_METALLIC, "B")
+    g.to(normal, P.MP_NORMAL, "RGB")
+    return g.finish()
+
+
 def scan_master(folder, textures, weather):
     """One surface for every scanned model, so they ship with the game and get wet in the rain."""
     g = Graph(folder, "M_Scan", used_with_nanite=True, used_with_instanced_static_meshes=True)
@@ -530,8 +543,8 @@ def build(folder, texture_folder, shape):
         "DrownedSkin": drowned_skin(folder, textures),
         "DrownedEyes": glowing(folder, "M_DrownedEyes", (0.6, 1.0, 0.75), 18.0,
                                shading_model=unlit, used_with_skeletal_mesh=True),
-        # The keeper's own hand: a leather glove and a yellow oilskin.
-        "Glove": worn(folder, "M_Glove", (0.045, 0.026, 0.015), 0.6, 0.35, 0.5),
+        # The keeper's own hands: leather gloves and a yellow oilskin.
+        "Glove": worn(folder, "M_Glove", (0.095, 0.052, 0.026), 0.55, 0.35, 0.5),
         "Sleeve": worn(folder, "M_Oilskin", (0.42, 0.24, 0.016), 0.38, 0.5, 0.25),
         "SleeveTrim": worn(folder, "M_OilskinTrim", (0.12, 0.07, 0.012), 0.5, 0.4, 0.3),
         # The Marigold. Her lamps burn bright enough to be seen through the weather.
@@ -542,7 +555,7 @@ def build(folder, texture_folder, shape):
         "ShipLights": glowing(folder, "M_ShipLights", (1.0, 0.66, 0.3), 45.0, shading_model=unlit),
         "Cable": worn(folder, "M_Cable", (0.012, 0.012, 0.012), 0.5, 0.6, 0.2),
         "FuseLamp": glowing(folder, "M_FuseLamp", (0.1, 1.0, 0.25), 0.0),
-        "FlareBody": make("FlareBody", "rusty_painted_metal", (0.75, 0.13, 0.02), Metallic=0.35, RoughScale=0.8),
+        "FlareGun": mapped(folder, "M_FlareGun", textures, "flare_gun"),
         # Not slots of any model: the game puts these on at run time.
         "Hide": hide(folder, textures),
         "Blaze": blaze(folder),

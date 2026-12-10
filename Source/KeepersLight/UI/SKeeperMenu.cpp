@@ -332,7 +332,7 @@ TSharedRef<SWidget> SKeeperMenu::MakeCredits()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
 		[ Paragraph(INVTEXT("github.com/xFroty/KeepersLight"), Body(21.f), Amber) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
-		[ Paragraph(INVTEXT("Scanned rocks, props and surfaces from Poly Haven (polyhaven.com), released under CC0."), Body(22.f), Ivory) ]
+		[ Paragraph(INVTEXT("Scanned rocks, props and surfaces from Poly Haven (polyhaven.com). Hand by Dan Ulrich (Blender Studio), flare pistol by 3dmodelscc0. All released under CC0."), Body(22.f), Ivory) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
 		[ Paragraph(INVTEXT("Typefaces Cinzel and EB Garamond, under the SIL Open Font License."), Body(22.f), Ivory) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 22.f, 0.f, 0.f)
