@@ -40,6 +40,20 @@ namespace
 	{
 		return Number <= 1 ? TEXT("I") : Number == 2 ? TEXT("II") : TEXT("III");
 	}
+
+	struct FHudHint
+	{
+		const TCHAR* Key;
+		const TCHAR* Does;
+	};
+
+	constexpr int32 HudHintRows = 5;
+	const FHudHint DayHints[HudHintRows] = {
+		{ TEXT("WASD"), TEXT("move") }, { TEXT("SHIFT"), TEXT("run") }, { TEXT("E"), TEXT("use") },
+		{ TEXT("F"), TEXT("torch") }, { TEXT("ESC"), TEXT("pause") } };
+	const FHudHint NightHints[HudHintRows] = {
+		{ TEXT("RIGHT MOUSE"), TEXT("burn them") }, { TEXT("LEFT MOUSE"), TEXT("flare") }, { TEXT("F"), TEXT("torch") },
+		{ TEXT(""), TEXT("") }, { TEXT(""), TEXT("") } };
 }
 
 void SKeeperHud::Construct(const FArguments& Args, AKeeperHUD* InOwner)
@@ -77,7 +91,8 @@ void SKeeperHud::Construct(const FArguments& Args, AKeeperHUD* InOwner)
 		[ MakeCentre() ]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 120.f)
 		[ MakeRadio() ]
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 46.f)
+		// The top right corner is empty, so the keys cannot run into anything there.
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(44.f, 34.f)
 		[ MakeKeys() ]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(44.f, 0.f)
 		[ MakeOffer() ]
@@ -403,24 +418,37 @@ TSharedRef<SWidget> SKeeperHud::MakeCentre()
 TSharedRef<SWidget> SKeeperHud::MakeKeys()
 {
 	// Said once, when it is first needed, for those who went straight to Begin.
-	return SNew(SBox)
-		.Visibility(this, &SKeeperHud::PlayingVisibility)
+	TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox)
+		.Visibility_Lambda([this]
+		{
+			const AKeeperGameState* Game = State();
+			const bool bNew = Game && Game->GetClock().DayNumber == 1
+				&& Game->GetClock().PhaseElapsed < (Game->IsNight() ? 25.f : 30.f);
+			return bNew ? PlayingVisibility() : EVisibility::Collapsed;
+		});
+	for (int32 Index = 0; Index < HudHintRows; ++Index)
+	{
+		auto Hint = [this, Index]() -> const FHudHint&
+		{
+			return (State() && State()->IsNight() ? NightHints : DayHints)[Index];
+		};
+		Rows->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 2.f)
 		[
-			Label(Title(16.f, 150), Ivory.CopyWithNewOpacity(0.8f), [this]
-			{
-				const AKeeperGameState* Game = State();
-				if (!Game || Game->GetClock().DayNumber != 1)
-				{
-					return FString();
-				}
-				const float Elapsed = Game->GetClock().PhaseElapsed;
-				if (!Game->IsNight())
-				{
-					return FString(Elapsed < 30.f ? TEXT("WASD  MOVE     SHIFT  RUN     E  USE     F  TORCH     ESC  PAUSE") : TEXT(""));
-				}
-				return FString(Elapsed < 25.f ? TEXT("HOLD RIGHT MOUSE  BURN THEM     LEFT MOUSE  FLARE     F  TORCH") : TEXT(""));
-			})
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 3.f, 12.f, 0.f)
+			[
+				Label(Title(14.f, 150), Amber, [Hint] { return FString(Hint().Key); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(96.f)
+				[
+					Label(Body(19.f), Ivory, [Hint] { return FString(Hint().Does); })
+				]
+			]
 		];
+	}
+	return Rows;
 }
 
 TSharedRef<SWidget> SKeeperHud::MakeRadio()

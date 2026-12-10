@@ -361,7 +361,7 @@ TSharedRef<SWidget> SKeeperMenu::MakeHowToPlay()
 		[ Paragraph(INVTEXT("The torch charges by day, and fastest beside the running generator. At dawn, take one of three upgrades."), Body(21.f), Ivory) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
 		[
-			Paragraph(INVTEXT("WASD  move      SHIFT  run      SPACE  jump      E  use\nF  torch      RIGHT MOUSE  burn      LEFT MOUSE  flare\n1 2 3  take an upgrade      ESC  pause"),
+			Paragraph(INVTEXT("WASD  move      SHIFT  run      SPACE  jump\nE  use      F  torch      ESC  pause\nRIGHT MOUSE  burn      LEFT MOUSE  flare\n1 2 3  take an upgrade"),
 				Body(21.f), Amber)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 30.f, 0.f, 0.f)
