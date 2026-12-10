@@ -105,7 +105,7 @@ UnrealEditor-Cmd.exe KeepersLight.uproject -ExecCmds="Automation RunTests Keeper
 
 A scripted run in the real game is started with `-game -KeeperSmoke` (a winning run) or `-game -KeeperSmokeLose`. Results are `SMOKE PASS` and `SMOKE FAIL` lines in the log, ending with `SMOKE DONE failures=N`, and screenshots land in `Saved/Smoke/`.
 
-`-game -KeeperTour -KeeperTourTitle -KeeperDay=900 -KeeperNight=900` visits the title screen and then flies a camera round the island by day and night, saving pictures to `Saved/Tour/`.
+`-game -KeeperTour -KeeperTourTitle -KeeperDay=900 -KeeperNight=900` visits the title screen and then flies a camera round the island by day and night, saving pictures to `Saved/Tour/`. With `-KeeperTourFire` it visits only the fires instead: barrels, burning drowned of every size, a keg going up and a flare, several at consecutive moments, and logs the GPU time of each.
 
 `-game -KeeperBot -nullrhi -benchmark -fps=30` plays a whole run by itself, walking, aiming and holding the keys like a player, and logs `BOT` lines with how each day and night went. It is how balance is checked: add `-KeeperBotIdle` to confirm that doing nothing loses.
 

@@ -1,6 +1,8 @@
 #include "Tests/KeeperTour.h"
 
+#include "Components/CapsuleComponent.h"
 #include "Creature/KeeperCreature.h"
+#include "DynamicRHI.h"
 #include "EngineUtils.h"
 #include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
@@ -16,6 +18,7 @@
 #include "Player/KeeperHUD.h"
 #include "UI/SKeeperMenu.h"
 #include "UnrealClient.h"
+#include "World/KeeperFlare.h"
 #include "World/KeeperGenerator.h"
 #include "World/KeeperKeg.h"
 #include "World/KeeperLamp.h"
@@ -54,8 +57,23 @@ void UKeeperTour::Tick(float DeltaSeconds)
 		Player->DisableInput(Cast<APlayerController>(Player->GetController()));
 		Player->GetCharacterMovement()->DisableMovement();
 		Player->SetActorEnableCollision(false);
-		Plan();
+		if (FParse::Param(FCommandLine::Get(), TEXT("KeeperTourFire")))
+		{
+			PlanFire();
+		}
+		else
+		{
+			Plan();
+		}
 		MoveTo(Stops[0]);
+	}
+
+	for (const TWeakObjectPtr<AKeeperCreature>& Creature : Alight)
+	{
+		if (Creature.IsValid() && !Creature->IsDead())
+		{
+			Creature->Burn(0.f, false);
+		}
 	}
 
 	Waited += DeltaSeconds;
@@ -78,11 +96,19 @@ void UKeeperTour::Tick(float DeltaSeconds)
 			Stops[Next].Prepare();
 		}
 	}
+	if (bArrived && Waited >= Settle + Stops[Next].Linger - 0.5f)
+	{
+		GpuMs += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+		++GpuFrames;
+	}
 	if (bArrived && Waited >= Settle + Stops[Next].Linger)
 	{
 		const FString File = FPaths::ProjectSavedDir() / TEXT("Tour") / (Stops[Next].Name + TEXT(".png"));
 		FScreenshotRequest::RequestScreenshot(File, Stops[Next].bInterface, false);
-		UE_LOG(LogKeepersLight, Display, TEXT("TOUR %s fps=%.0f"), *Stops[Next].Name, 1.f / FMath::Max(DeltaSeconds, 0.001f));
+		UE_LOG(LogKeepersLight, Display, TEXT("TOUR %s fps=%.0f gpu=%.1fms"), *Stops[Next].Name,
+			1.f / FMath::Max(DeltaSeconds, 0.001f), GpuMs / FMath::Max(1, GpuFrames));
+		GpuMs = 0.f;
+		GpuFrames = 0;
 		++Next;
 		bArrived = false;
 		// Give the screenshot a moment before the camera leaves.
@@ -241,4 +267,181 @@ void UKeeperTour::Plan()
 		GetWorld()->GetGameState<AKeeperGameState>()->SkipPhase();
 	}, true);
 	Stops.Last().Linger = 11.f;
+}
+
+AKeeperCreature* UKeeperTour::Pose(EKeeperBreed Breed, const FVector& Ground, float Yaw)
+{
+	AKeeperCreature* Creature = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(Breed,
+		Ground + FVector(0.f, 0.f, 110.f));
+	if (Creature)
+	{
+		Creature->bDares = false;
+		Creature->GetCharacterMovement()->DisableMovement();
+		const float Half = Creature->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		Creature->SetActorLocationAndRotation(Ground + FVector(0.f, 0.f, Half + 2.f), FRotator(0.f, Yaw, 0.f));
+	}
+	return Creature;
+}
+
+void UKeeperTour::ClearShore()
+{
+	Alight.Reset();
+	for (TActorIterator<AKeeperCreature> It(GetWorld()); It; ++It)
+	{
+		It->Destroy();
+	}
+}
+
+void UKeeperTour::PlanFire()
+{
+	// A negative linger shoots before the usual settling time, so After is simply seconds from arriving.
+	const auto Add = [this](const FString& Name, const FVector& Eye, const FVector& Target, float After,
+		TFunction<void()> Prepare = nullptr)
+	{
+		Stops.Add({ Name, Eye, Target, MoveTemp(Prepare), false, After - Settle });
+	};
+	const auto Ground = [this](float X, float Y)
+	{
+		FHitResult Hit;
+		const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, FVector(X, Y, 2000.f), FVector(X, Y, -500.f),
+			FCollisionObjectQueryParams(ECC_WorldStatic));
+		return FVector(X, Y, bHit ? Hit.Location.Z : 100.f);
+	};
+	const auto Up = [](float Z) { return FVector(0.f, 0.f, Z); };
+
+	FVector Barrel(-900.f, 900.f, 100.f);
+	float Nearest = MAX_flt;
+	for (TActorIterator<AKeeperLamp> It(GetWorld()); It; ++It)
+	{
+		const float Distance = FVector::Dist2D(It->GetActorLocation(), FVector(-900.f, 900.f, 0.f));
+		if (Distance < Nearest)
+		{
+			Nearest = Distance;
+			Barrel = It->GetActorLocation();
+		}
+	}
+	const FVector Off = FVector(-0.79f, -0.62f, 0.f);
+
+	Add(TEXT("f00_barrel_lit"), Barrel + Off * 290.f + Up(165.f), Barrel + Up(130.f), 3.f, [this]
+	{
+		AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>();
+		Mode->bStormDamage = false;
+		Mode->bWaves = false;
+		GetWorld()->GetGameState<AKeeperGameState>()->SkipPhase();
+		AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
+		Player->AddResource(EKeeperResource::Wood, 18);
+		for (TActorIterator<AKeeperLamp> It(GetWorld()); It; ++It)
+		{
+			It->Interact(*Player);
+			It->Interact(*Player);
+			It->Interact(*Player);
+		}
+		ClearShore();
+	});
+	for (const TCHAR* Name : { TEXT("f01_barrel_a"), TEXT("f02_barrel_b"), TEXT("f03_barrel_c") })
+	{
+		Add(Name, Barrel + Off * 290.f + Up(165.f), Barrel + Up(130.f), 0.12f);
+	}
+	Add(TEXT("f04_barrel_side"), Barrel + FVector(0.6f, -0.8f, 0.f) * 230.f + Up(135.f), Barrel + Up(140.f), 2.f);
+	Add(TEXT("f05_barrel_far"), Barrel + Off * 1000.f + Up(190.f), Barrel + Up(260.f), 2.5f);
+
+	// The shore the drowned stand on for their pictures.
+	const FVector Stage = Ground(-2270.f, -1200.f);
+	const FVector Front = Stage + FVector(-330.f, 0.f, 150.f);
+	const TSharedRef<TWeakObjectPtr<AKeeperCreature>> Model = MakeShared<TWeakObjectPtr<AKeeperCreature>>();
+	Add(TEXT("c00_drowned_cold"), Front, Stage + Up(100.f), 3.6f, [this, Stage, Model]
+	{
+		ClearShore();
+		*Model = Pose(EKeeperBreed::Drowned, Stage, 180.f);
+	});
+	Add(TEXT("c01_drowned_a"), Front, Stage + Up(100.f), 1.6f, [this, Model]
+	{
+		if (Model->IsValid())
+		{
+			(*Model)->Burn((*Model)->GetVitality() * 0.5f, false);
+			Alight.Add(*Model);
+		}
+	});
+	Add(TEXT("c02_drowned_b"), Front, Stage + Up(100.f), 0.12f);
+	Add(TEXT("c03_drowned_c"), Front, Stage + Up(100.f), 0.12f);
+	Add(TEXT("c04_drowned_side"), Stage + FVector(-60.f, -300.f, 150.f), Stage + Up(105.f), 1.5f);
+	Add(TEXT("c05_drowned_far"), Stage + FVector(-850.f, 120.f, 180.f), Stage + Up(110.f), 1.5f);
+
+	const FVector Row = Stage + FVector(-760.f, 0.f, 190.f);
+	Add(TEXT("c06_breeds_cold"), Row, Stage + Up(140.f), 3.6f, [this, Ground]
+	{
+		ClearShore();
+		const EKeeperBreed Kinds[] = { EKeeperBreed::Skitter, EKeeperBreed::Drowned, EKeeperBreed::Brute, EKeeperBreed::Captain };
+		const float Across[] = { -330.f, -160.f, 60.f, 350.f };
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			Pose(Kinds[Index], Ground(-2270.f, -1200.f + Across[Index]), 180.f);
+		}
+	});
+	Add(TEXT("c07_breeds_alight"), Row, Stage + Up(140.f), 1.6f, [this]
+	{
+		for (TActorIterator<AKeeperCreature> It(GetWorld()); It; ++It)
+		{
+			It->Burn(It->GetVitality() * 0.45f, false);
+			Alight.Add(*It);
+		}
+	});
+
+	// One that does not fear light, walking straight at the camera as it burns.
+	const FVector Watch = Stage + FVector(-420.f, 150.f, 170.f);
+	Add(TEXT("c08_walk_cold"), Watch, Stage + FVector(100.f, 0.f, 130.f), 3.6f, [this, Ground]
+	{
+		ClearShore();
+		Pose(EKeeperBreed::Brute, Ground(-2000.f, -1200.f), 180.f);
+	});
+	Add(TEXT("c09_walk_a"), Watch, Stage + FVector(100.f, 0.f, 130.f), 1.1f, [this]
+	{
+		for (TActorIterator<AKeeperCreature> It(GetWorld()); It; ++It)
+		{
+			It->Burn(It->GetVitality() * 0.4f, false);
+			Alight.Add(*It);
+			It->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		}
+	});
+	Add(TEXT("c10_walk_b"), Watch, Stage + FVector(100.f, 0.f, 130.f), 0.15f);
+	Add(TEXT("c11_walk_c"), Watch, Stage + FVector(100.f, 0.f, 130.f), 0.15f);
+
+	Add(TEXT("c12_dying_cold"), Front, Stage + Up(100.f), 3.6f, [this, Stage, Model]
+	{
+		ClearShore();
+		*Model = Pose(EKeeperBreed::Drowned, Stage, 180.f);
+	});
+	Add(TEXT("c13_dying_a"), Front, Stage + Up(100.f), 0.25f, [Model]
+	{
+		if (Model->IsValid())
+		{
+			(*Model)->Burn(100000.f, false);
+		}
+	});
+	Add(TEXT("c14_dying_b"), Front, Stage + Up(100.f), 0.15f);
+	Add(TEXT("c15_dying_c"), Front, Stage + Up(100.f), 0.15f);
+
+	for (TActorIterator<AKeeperKeg> It(GetWorld()); It; ++It)
+	{
+		const FVector Keg = It->GetActorLocation();
+		const FVector Back = (-Keg).GetSafeNormal2D();
+		const FVector Eye = Keg + Back * 1150.f + Up(175.f);
+		const FVector Close = Keg + Back * 620.f + Up(200.f);
+		TWeakObjectPtr<AKeeperKeg> Which = *It;
+		Add(TEXT("p00_keg"), Eye, Keg + Up(220.f), 2.f, [this] { ClearShore(); });
+		Add(TEXT("p01_blast"), Eye, Keg + Up(220.f), 0.25f, [Which] { if (Which.IsValid()) { Which->Light(); } });
+		Add(TEXT("p02_rise"), Eye, Keg + Up(220.f), 0.4f);
+		Add(TEXT("p03_pool_a"), Close, Keg + Up(110.f), 0.9f);
+		Add(TEXT("p04_pool_b"), Close, Keg + Up(110.f), 0.12f);
+		Add(TEXT("p05_pool_c"), Close, Keg + Up(110.f), 0.12f);
+		Add(TEXT("p06_column"), Eye, Keg + Up(300.f), 1.6f);
+		break;
+	}
+
+	const FVector Spot = Ground(-1750.f, -1000.f);
+	Add(TEXT("l01_flare_a"), Spot + FVector(-260.f, 0.f, 120.f), Spot + Up(50.f), 2.2f, [this, Spot]
+	{
+		GetWorld()->SpawnActor<AKeeperFlare>(Spot + FVector(0.f, 0.f, 25.f), FRotator::ZeroRotator);
+	});
+	Add(TEXT("l02_flare_b"), Spot + FVector(-260.f, 0.f, 120.f), Spot + Up(50.f), 0.12f);
 }

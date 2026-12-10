@@ -17,6 +17,7 @@ public class KeepersLight : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			"RHI",
 			"Slate",
 			"SlateCore"
 		});

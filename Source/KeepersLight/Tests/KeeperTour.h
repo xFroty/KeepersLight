@@ -4,10 +4,15 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "KeeperTour.generated.h"
 
+class AKeeperCreature;
+enum class EKeeperBreed : uint8;
+
 /**
  * Walks a camera round the island by day and night and saves pictures to
  * Saved/Tour, so the look can be checked without playing. Started with
  * -KeeperTour, never in shipping. Add -KeeperDay=900 so dusk does not interrupt.
+ * -KeeperTourFire visits only the fires instead: barrels, burning drowned of
+ * every size, a blast, the burning pool and a flare, each at several moments.
  */
 UCLASS()
 class UKeeperTour : public UTickableWorldSubsystem
@@ -34,9 +39,18 @@ private:
 	};
 
 	void Plan();
+	void PlanFire();
 	void MoveTo(const FStop& Stop);
+	/** A drowned stood still on the ground for its picture. */
+	AKeeperCreature* Pose(EKeeperBreed Breed, const FVector& Ground, float Yaw);
+	void ClearShore();
 
 	TArray<FStop> Stops;
+	/** Kept alight, without being harmed, for as long as they are in the list. */
+	TArray<TWeakObjectPtr<AKeeperCreature>> Alight;
+	/** GPU time over the frames just before a picture. */
+	float GpuMs = 0.f;
+	int32 GpuFrames = 0;
 	int32 Next = 0;
 	/** Time at the current stop; negative while the first one settles. */
 	float Waited = -12.f;
