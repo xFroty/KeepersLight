@@ -16,6 +16,12 @@ By day you scavenge wood, fuel and scrap and get the old generator running. By n
 
 It uses Lumen and Nanite, so it wants a DirectX 12 graphics card. It is developed on an RTX 3070 Ti, where it runs well above 60 fps at 1080p; on weaker machines lower the graphics quality in the settings.
 
+## Download
+
+Get `KeepersLight-Windows.zip` from the [latest release](https://github.com/xFroty/KeepersLight/releases/latest), unzip it anywhere and run `KeepersLight.exe`. It needs 64-bit Windows 10 or 11.
+
+The program is not code-signed, so Windows may warn that its publisher is unknown: choose *More info*, then *Run anyway*.
+
 ## How to play
 
 - **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires. At the workbench in the shed, one scrap and one can of fuel make three flares. Done early? The radio lets you rest until dusk.
