@@ -318,8 +318,7 @@ void AKeeperCharacter::UpdateBattery(float DeltaSeconds)
 		Battery = FMath::Min(100.f, Battery + DeltaSeconds * 100.f / DayRechargeSeconds);
 		return;
 	}
-	const UKeeperLightSource* Light = GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->FindCovering(GetActorLocation());
-	if (Light && Light->GetOwner() && Light->GetOwner()->IsA<AKeeperGenerator>())
+	if (GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->IsLitBy(GetActorLocation(), AKeeperGenerator::StaticClass()))
 	{
 		Battery = FMath::Min(100.f, Battery + DeltaSeconds * ChargeAtGenerator);
 	}

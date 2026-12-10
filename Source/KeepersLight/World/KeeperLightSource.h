@@ -46,6 +46,9 @@ public:
 	/** One of the lights reaching this spot, or null in the dark. */
 	const UKeeperLightSource* FindCovering(const FVector& Point) const;
 
+	/** Whether a light belonging to this kind of actor reaches the spot, whatever else does. */
+	bool IsLitBy(const FVector& Point, const UClass* OwnerClass) const;
+
 private:
 	UPROPERTY()
 	TArray<TObjectPtr<UKeeperLightSource>> Sources;

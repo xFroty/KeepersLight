@@ -26,6 +26,18 @@ bool UKeeperLightSource::Covers(const FVector& Point) const
 	return bLit && KeeperCreatureRules::IsInLight(Point, GetComponentLocation(), GetForwardVector(), Radius, HalfAngle);
 }
 
+bool UKeeperLightSubsystem::IsLitBy(const FVector& Point, const UClass* OwnerClass) const
+{
+	for (const UKeeperLightSource* Source : Sources)
+	{
+		if (Source && Source->GetOwner() && Source->GetOwner()->IsA(OwnerClass) && Source->Covers(Point))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 const UKeeperLightSource* UKeeperLightSubsystem::FindCovering(const FVector& Point) const
 {
 	for (const UKeeperLightSource* Source : Sources)
