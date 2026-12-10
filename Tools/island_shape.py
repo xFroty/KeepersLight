@@ -27,6 +27,21 @@ FLAT = (
     (-900, 900, 300), (-1500, -800, 300), (400, 1800, 300),
 )
 
+# Ways worn bare by the keepers' boots: the ground material browns them and no grass grows there.
+PATHS = (
+    ((-700, 0), (640, 0)), ((-700, 0), (230, -470)), ((230, -470), (250, -780)), ((640, 0), (320, -470)),
+    ((-700, 0), (-3550, 80)), ((-700, 0), (-890, 860)), ((-700, 0), (-1470, -780)), ((640, 60), (410, 1760)),
+)
+
+
+def path_distance(x, y):
+    best = 1e9
+    for (ax, ay), (bx, by) in PATHS:
+        dx, dy = bx - ax, by - ay
+        t = min(1.0, max(0.0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+        best = min(best, math.hypot(x - ax - dx * t, y - ay - dy * t))
+    return best
+
 
 def coast_radius(angle):
     return COAST_RADIUS + sum(a * math.sin(n * angle + p) for a, n, p in COAST)

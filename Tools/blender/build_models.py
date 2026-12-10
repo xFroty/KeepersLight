@@ -241,24 +241,6 @@ def lighthouse():
     export("SM_Lens", [lens])
 
 
-def flames():
-    """Crossed upright cards; the material draws the fire on them."""
-    reset()
-    random.seed(3)
-    bm = bmesh.new()
-    uv = bm.loops.layers.uv.new("UVMap")
-    for k in range(6):
-        angle = k / 6 * math.pi + random.uniform(-0.1, 0.1)
-        width, tall = random.uniform(0.34, 0.5), random.uniform(0.55, 0.85)
-        shift = Vector((random.uniform(-0.07, 0.07), random.uniform(-0.07, 0.07), 0))
-        side = Vector((math.cos(angle), math.sin(angle), 0)) * width / 2
-        corners = [shift - side, shift + side, shift + side + Vector((0, 0, tall)), shift - side + Vector((0, 0, tall))]
-        face = bm.faces.new([bm.verts.new(c) for c in corners])
-        for loop, coord in zip(face.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
-            loop[uv].uv = coord
-    export("SM_Flames", [new_object("SM_Flames", bm, "Flame")])
-
-
 def rain():
     """A box of thin streaks. UV1.x holds each streak's height in the box (0..1)."""
     reset()
@@ -414,7 +396,6 @@ def mast():
 island()
 sea()
 lighthouse()
-flames()
 rain()
 shed()
 mast()

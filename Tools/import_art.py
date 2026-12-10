@@ -25,7 +25,7 @@ CREATURE = ART + "/Creature"
 TEXTURES = ART + "/Textures"
 
 # Our own Blender pieces. The torch is imported later: it wears a scan's materials.
-MODELLED = ("SM_Island", "SM_Sea", "SM_Lighthouse", "SM_Lens", "SM_Flames", "SM_Rain", "SM_Shed", "SM_Mast",
+MODELLED = ("SM_Island", "SM_Sea", "SM_Lighthouse", "SM_Lens", "SM_Rain", "SM_Shed", "SM_Mast",
             "SM_Hand", "SM_Steamer", "SM_FuseBox", "SM_FlareGun")
 
 # Scans dense enough to be worth Nanite. Grass stays out: it is masked and tiny.

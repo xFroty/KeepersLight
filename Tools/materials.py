@@ -32,6 +32,28 @@ struct FNoise {
 } N;
 """
 
+# The slope left by raindrop rings on still water; needs NOISE. At is in centimetres.
+RIPPLES = """
+struct FRipple {
+    float h(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+    float2 s(float2 At, float Time) {
+        float2 Slope = 0;
+        for (int k = 0; k < 3; k++) {
+            float2 G = At / 34.0 + k * float2(0.37, 0.61);
+            float2 Cell = floor(G);
+            float Pick = h(Cell + k * 19.0);
+            float2 D = G - Cell - (float2(h(Cell + 1.3), h(Cell + 2.7)) * 0.5 + 0.25);
+            float R = length(D);
+            float T = frac(Time * 1.15 + Pick);
+            float Off = R - T * 0.55;
+            float Wave = abs(Off) < 0.11 ? sin(Off * 28.56) : 0;
+            Slope += D / max(R, 0.001) * Wave * (1 - T) * (1 - T);
+        }
+        return Slope;
+    }
+} Rings;
+"""
+
 
 class Graph:
     """One material being built. Nodes are laid out roughly left to right."""
@@ -195,6 +217,25 @@ return float2(Shore, max(Moss, Steep) * (1 - Shore));
 """, 2, P=position, Normal=vertex_normal)
 
     wet = g.weather(weather, "Wetness")
+    segments = ", ".join("float4(%d, %d, %d, %d)" % (a[0], a[1], b[0], b[1]) for a, b in shape.PATHS)
+    worn_path = g.custom(NOISE + """
+static const float4 Ways[%d] = {%s};
+float2 At = P.xy + (float2(N.n(P.xy / 230), N.n(P.xy / 230 + 7)) - 0.5) * 110;
+float Near = 100000;
+for (int i = 0; i < %d; i++) {
+    float2 A = Ways[i].xy, B = Ways[i].zw - Ways[i].xy;
+    float T = saturate(dot(At - A, B) / dot(B, B));
+    Near = min(Near, length(At - A - B * T));
+}
+float Grit = N.n(P.xy / 46) * 0.6 + N.n(P.xy / 17) * 0.4;
+return saturate((110 - Near) / 60 + (Grit - 0.5) * 0.9) * step(Near, 170);
+""" % (len(shape.PATHS), segments, len(shape.PATHS)), 1, P=position)
+    # Standing water gathers in the hollows once the ground is soaked, soonest on the trodden ways.
+    puddle = g.custom(NOISE + """
+float Hollow = N.n(P.xy / 430 + 3.1) * 0.65 + N.n(P.xy / 140) * 0.35 + Path * 0.09;
+float Level = saturate((Normal.z - 0.975) * 60);
+return saturate((Hollow - lerp(0.88, 0.6, Wet)) * 11) * Level * saturate(Wet * 1.4) * step(%.1f, P.z);
+""" % (shape.SEA_LEVEL + 35), 1, P=position, Normal=vertex_normal, Path=worn_path, Wet=wet)
     blend = "lerp(lerp(G, M, W.y), S, W.x)"
     wide = g.sample(textures("rocky_terrain_02", "Diffuse"), "Diffuse",
                     g.custom("return float2(P.y, -P.x) / 2300.0;", 2, P=position))
@@ -209,20 +250,27 @@ Macro *= lerp(1.0, clamp(Wide.g / 0.076, 0.45, 1.7), 0.5);
 float Damp = saturate((%.1f + 30 - P.z) / 20);
 // The mossy stone is paler than the turf around it.
 float3 Stone = M * float3(0.62, 0.66, 0.55);
-return lerp(lerp(G, Stone, W.y), S, W.x) * Macro * lerp(1.0, 0.6, saturate(Wet + Damp));
-""" % shape.SEA_LEVEL, 3, P=position, Wet=wet, Wide=(wide, "RGB"), **mix("Diffuse", "RGB")), P.MP_BASE_COLOR)
+float3 Land = lerp(lerp(G, Stone, W.y), S, W.x);
+float3 Trodden = dot(S, float3(0.3, 0.6, 0.1)) * float3(0.95, 0.74, 0.52);
+Land = lerp(Land, Trodden, Path * (1 - W.x) * 0.85);
+return Land * Macro * lerp(1.0, 0.6, saturate(Wet + Damp)) * lerp(1.0, 0.4, Pool);
+""" % shape.SEA_LEVEL, 3, P=position, Wet=wet, Wide=(wide, "RGB"), Path=worn_path, Pool=puddle,
+                  **mix("Diffuse", "RGB")), P.MP_BASE_COLOR)
 
     g.to(g.custom("""
 float Damp = saturate((%.1f + 30 - P.z) / 20);
 float Rough = %s;
-return lerp(Rough, Rough * 0.3, saturate(Wet * 0.9 + Damp));
-""" % (shape.SEA_LEVEL, blend), 1, P=position, Wet=wet, **mix("Rough", "R")), P.MP_ROUGHNESS)
+return lerp(lerp(Rough, max(Rough * 0.62, 0.36), saturate(Wet * 0.9 + Damp)), 0.025, Pool);
+""" % (shape.SEA_LEVEL, blend), 1, P=position, Wet=wet, Pool=puddle, **mix("Rough", "R")), P.MP_ROUGHNESS)
 
-    g.to(g.custom("""
+    g.to(g.custom(NOISE + RIPPLES + """
 float3 Map = %s;
-return normalize(float3(Normal.xy + Map.xy * 0.9, Normal.z));
-""" % blend, 3, Normal=vertex_normal, **mix("nor_dx", "RGB")), P.MP_NORMAL)
-    g.to(g.constant(0.35), P.MP_SPECULAR)
+float3 Rough = normalize(float3(Normal.xy + Map.xy * 0.9, Normal.z));
+float3 Still = normalize(float3(Rings.s(P.xy, Time) * 0.3 * saturate(Rain * 1.5), 1));
+return normalize(lerp(Rough, Still, Pool));
+""" % blend, 3, Normal=vertex_normal, P=position, Time=g.node(unreal.MaterialExpressionTime),
+                  Rain=g.weather(weather, "Rain"), Pool=puddle, **mix("nor_dx", "RGB")), P.MP_NORMAL)
+    g.to(g.custom("return lerp(lerp(0.35, 0.22, Wet), 0.5, Pool);", 1, Pool=puddle, Wet=wet), P.MP_SPECULAR)
     return g.finish()
 
 
@@ -276,14 +324,15 @@ for (int i = 0; i < %d; i++) {
 return Offset;
 """ % len(SWELL), 3, P=position, Time=time, Storm=storm), P.MP_WORLD_POSITION_OFFSET)
 
-    g.to(g.custom(NOISE + calm_hlsl(shape) + WARP + waves_hlsl(SWELL) + """
+    g.to(g.custom(NOISE + RIPPLES + calm_hlsl(shape) + WARP + waves_hlsl(SWELL) + """
 float3 Normal = float3(0, 0, 1);
 for (int i = 0; i < %d; i++) {
     float T = W[i].z * dot(W[i].xy, Q2) - sqrt(981 * W[i].z) * Time;
     Normal.xy -= W[i].xy * (W[i].z * W[i].w * Calm * cos(T));
 }
 // Ripples cover all the water; they fade with distance so the horizon does not sparkle.
-float Far = saturate((length(P - Camera) - 1500) / 9000);
+float Away = length(P - Camera);
+float Far = saturate((Away - 1500) / 9000);
 const float3 Layers[3] = { float3(260, 7.5, 55), float3(105, 3.0, 40), float3(41, 0.9, 30) };
 for (int j = 0; j < 3; j++) {
     float2 Drift = float2(j == 1 ? -0.8 : 0.7, j == 2 ? -0.9 : 0.5) * Layers[j].z * Time;
@@ -292,41 +341,53 @@ for (int j = 0; j < 3; j++) {
     float2 Slope = float2(N.n(At + float2(0.12, 0)) - Here, N.n(At + float2(0, 0.12)) - Here) / 0.12;
     Normal.xy -= Slope * (Layers[j].y / Layers[j].x) * (1 - Far * (j == 0 ? 0.6 : 1.0)) * (1 + Storm);
 }
+// Rain pocks the water close by.
+Normal.xy += Rings.s(P.xy * 0.6, Time) * 0.22 * Rain * saturate(1 - Away / 2600);
 return normalize(Normal);
-""" % len(SWELL), 3, P=position, Time=time, Storm=storm,
+""" % len(SWELL), 3, P=position, Time=time, Storm=storm, Rain=g.weather(weather, "Rain"),
             Camera=g.node(unreal.MaterialExpressionCameraPositionWS)), P.MP_NORMAL)
 
     foam = g.custom(NOISE + coast_hlsl(shape) + """
+struct FCells {
+    float h(float2 p) { return frac(sin(dot(p, float2(269.5, 183.3))) * 43758.5453); }
+    float w(float2 p) {
+        float2 i = floor(p), f = frac(p);
+        float Near = 1.5;
+        for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+                float2 g = float2(x, y);
+                float2 o = float2(h(i + g), h(i + g + 7.7));
+                Near = min(Near, length(g + o - f));
+            }
+        }
+        return Near;
+    }
+} Cells;
 float Water = Coast - 320;
-float Wash = sin(Time * 0.9 + A * 9) * 45 + sin(Time * 0.55 - A * 17) * 25;
-float Band = saturate(1 - abs(R - Water - 40 - Wash) / (190 + Storm * 120));
-float Lace = N.n(P.xy / 55 + Time * 0.35) * 0.6 + N.n(P.xy / 21 - Time * 0.6) * 0.4;
-float Surf = saturate((Band + Lace - 1.05) * 2.2);
-float Streaks = saturate((N.n(P.xy / 600 + Time * 0.12) * N.n(P.xy / 170 - Time * 0.2) - 0.55) * 4) * Storm * 0.6;
+float Out = R - Water;
+float Surge = N.n(float2(A * 14.0, Time * 0.23));
+float Wash = sin(Time * 0.9 + A * 9) * 45 + sin(Time * 0.55 - A * 17) * 25 + (Surge - 0.5) * 150;
+float2 Drag = float2(N.n(P.xy / 90 + Time * 0.21), N.n(P.xy / 90 - Time * 0.17)) - 0.5;
+// Bubbles are bright at the walls between cells, which is what makes foam read as lace.
+float Lace = smoothstep(0.28, 0.72, Cells.w(P.xy / 34 + Drag * 1.8)) * 0.65
+           + smoothstep(0.3, 0.8, Cells.w(P.xy / 13 - Drag * 2.5)) * 0.35;
+float Edge = saturate(1 - abs(Out - 20 - Wash) / (110 + Surge * 150 + Storm * 130));
+// A second, thinner line rolling in from further out and fading as it comes.
+float Roll = frac(Time * 0.11 + A * 2.3 + N.n(float2(A * 6.0, 4.0)) * 0.7);
+float Line = saturate(1 - abs(Out - lerp(620, 90, Roll)) / 60) * sin(Roll * 3.14159) * saturate(Surge * 2 - 0.6);
+float Patch = saturate(N.n(P.xy / 130 + Time * 0.09) * 1.7 - 0.25);
+float Surf = saturate((Edge * 1.25 + Line * 0.7) * Patch * (0.35 + Lace * 1.1) - 0.12);
+float Streaks = saturate((N.n(P.xy / 600 + Time * 0.12) * N.n(P.xy / 170 - Time * 0.2) - 0.52) * 4) * Storm * 0.8;
 return saturate(Surf + Streaks * Lace);
 """, 1, P=position, Time=time, Storm=storm)
 
-    g.to(g.custom("return lerp(float3(0.004, 0.016, 0.02), float3(0.45, 0.5, 0.52), Foam);", 3, Foam=foam),
-         P.MP_BASE_COLOR)
-    g.to(g.custom("return lerp(0.07, 0.75, Foam);", 1, Foam=foam), P.MP_ROUGHNESS)
+    g.to(g.custom(coast_hlsl(shape) + """
+float Shallow = saturate(1 - (R - Coast + 320) / 1100);
+float3 Water = lerp(float3(0.002, 0.012, 0.019), float3(0.012, 0.05, 0.043), Shallow * Shallow);
+return lerp(Water, float3(0.42, 0.47, 0.5), Foam);
+""", 3, P=position, Foam=foam), P.MP_BASE_COLOR)
+    g.to(g.custom("return lerp(0.055, 0.8, Foam);", 1, Foam=foam), P.MP_ROUGHNESS)
     g.to(g.constant(0.4), P.MP_SPECULAR)
-    return g.finish()
-
-
-def flame(folder):
-    g = Graph(folder, "M_Flame", blend_mode=unreal.BlendMode.BLEND_ADDITIVE,
-              shading_model=unreal.MaterialShadingModel.MSM_UNLIT, two_sided=True)
-    color = g.custom(NOISE + """
-float H = saturate(1 - UV.y);
-float Along = (P.x + P.y) * 0.07;
-float Lick = N.n(float2(Along, P.z * 0.055 - Time * 3.1)) * 0.65 + N.n(float2(Along * 2.3, P.z * 0.13 - Time * 5.7)) * 0.35;
-float Side = abs(UV.x - 0.5 + (Lick - 0.5) * 0.3 * H) / ((1 - H) * 0.4 + 0.06);
-float Body = saturate(1 - Side * Side) * saturate(1.15 - H * 1.2 + (Lick - 0.5) * 1.4) * smoothstep(0.0, 0.1, H);
-float3 Hue = lerp(float3(1.0, 0.09, 0.005), float3(1.0, 0.62, 0.17), saturate(Body * 1.7 - H * 0.7));
-return Hue * Body * Body * Intensity;
-""", 3, UV=g.node(unreal.MaterialExpressionTextureCoordinate), P=g.world_position(),
-        Time=g.node(unreal.MaterialExpressionTime), Intensity=g.scalar("Intensity", 3.6))
-    g.to(color, P.MP_EMISSIVE_COLOR)
     return g.finish()
 
 
@@ -385,48 +446,49 @@ def drowned_skin(folder, textures):
 
 
 def hide(folder, textures):
-    """The drowned's skin as the game drives it: tinted per breed, glowing as it burns, then falling apart."""
+    """The drowned as the game drives them: tinted per breed, charring as they burn, then falling apart.
+
+    Vertex colour says what each part is: red cloth, green weed and rope, blue bone and
+    barnacles, and skin where there is none of the three.
+    """
     g = Graph(folder, "M_Hide", used_with_skeletal_mesh=True, two_sided=True, blend_mode=unreal.BlendMode.BLEND_MASKED)
     uv = g.node(unreal.MaterialExpressionTextureCoordinate, u_tiling=3.0, v_tiling=3.0)
     blotch = g.sample(textures("mossy_rock", "Diffuse"), "Diffuse", uv)
     bumps = g.sample(textures("mossy_rock", "nor_dx"), "nor_dx", uv)
+    part = g.node(unreal.MaterialExpressionVertexColor)
     heat = g.scalar("Heat", 0.0)
     gone = g.scalar("Dissolve", 0.0)
     holes = NOISE + """
 float2 A = UV * 3.1;
 float V = N.n(A * 2.0) * 0.6 + N.n(A * 7.0) * 0.4;
 """
-    g.to(g.custom("float L = dot(C, float3(0.3, 0.6, 0.1));"
-                  " return float3(0.011, 0.021, 0.018) * (0.3 + L * 5) * Tint * (1 - Heat * 0.7);",
-                  3, C=(blotch, "RGB"), Tint=g.vector("Tint", (1.0, 1.0, 1.0)), Heat=heat), P.MP_BASE_COLOR)
+    g.to(g.custom(NOISE + """
+float L = dot(C, float3(0.3, 0.6, 0.1));
+// Pallid, bruised flesh with green creeping over it.
+float Bruise = N.n(UV * 4.0) * 0.6 + N.n(UV * 13.0) * 0.4;
+float3 Skin = lerp(float3(0.026, 0.036, 0.029), float3(0.008, 0.012, 0.016), saturate(Bruise * 2.2 - 0.6)) * (0.55 + L * 3.0);
+float3 Cloth = float3(0.0035, 0.0048, 0.0075) * (0.5 + L * 5.0) * (0.8 + 0.4 * N.n(UV * 160.0));
+float3 Weed = float3(0.0045, 0.012, 0.003) * (0.4 + L * 6.0);
+float3 Bone = float3(0.085, 0.074, 0.048) * (0.45 + L * 3.0);
+float3 Colour = lerp(lerp(lerp(Skin, Cloth, Part.r), Weed, Part.g), Bone, Part.b);
+return Colour * Tint * (1 - Heat * 0.75);
+""", 3, UV=uv, C=(blotch, "RGB"), Part=(part, ""), Tint=g.vector("Tint", (1.0, 1.0, 1.0)), Heat=heat),
+         P.MP_BASE_COLOR)
     g.to(g.custom(holes + """
-float Cracks = pow(saturate(1 - abs(V - 0.5) * 5), 3);
-float Edge = Gone > 0 ? saturate(1 - abs(V - Gone) * 9) : 0;
-return float3(1.0, 0.22, 0.03) * (Cracks * Heat * 9 + Heat * Heat * 0.12 + Edge * 22);
-""", 3, UV=uv, Heat=heat, Gone=gone), P.MP_EMISSIVE_COLOR)
+float Cracks = pow(saturate(1 - abs(V - 0.5) * 7), 4);
+float Edge = Gone > 0 ? saturate(1 - abs(V - Gone) * 11) : 0;
+float Breathe = 0.6 + 0.4 * sin(Time * 5.0 + V * 40.0);
+return float3(1.0, 0.19, 0.02) * (Cracks * Heat * Heat * 3.5 * Breathe + Edge * 14);
+""", 3, UV=uv, Heat=heat, Gone=gone, Time=g.node(unreal.MaterialExpressionTime)), P.MP_EMISSIVE_COLOR)
     g.to(g.custom(holes + "return Gone <= 0 ? 1 : step(Gone, V);", 1, UV=uv, Gone=gone), P.MP_OPACITY_MASK)
-    g.to(g.custom("return normalize(float3(Map.xy * 0.7, Map.z));", 3, Map=(bumps, "RGB")), P.MP_NORMAL)
-    g.to(g.custom("return saturate(0.3 + C.g * 1.6);", 1, C=(blotch, "RGB")), P.MP_ROUGHNESS)
-    g.to(g.constant(0.25), P.MP_SPECULAR)
-    return g.finish()
-
-
-def blaze(folder):
-    """A flame of any colour: the red of a flare, the orange of burning fuel."""
-    g = Graph(folder, "M_Blaze", blend_mode=unreal.BlendMode.BLEND_ADDITIVE,
-              shading_model=unreal.MaterialShadingModel.MSM_UNLIT, two_sided=True)
-    color = g.custom(NOISE + """
-float H = saturate(1 - UV.y);
-float Along = (P.x + P.y) * 0.07;
-float Lick = N.n(float2(Along, P.z * 0.055 - Time * 4.3)) * 0.65 + N.n(float2(Along * 2.3, P.z * 0.13 - Time * 7.9)) * 0.35;
-float Side = abs(UV.x - 0.5 + (Lick - 0.5) * 0.3 * H) / ((1 - H) * 0.4 + 0.06);
-float Body = saturate(1 - Side * Side) * saturate(1.15 - H * 1.2 + (Lick - 0.5) * 1.4) * smoothstep(0.0, 0.1, H);
-float3 Hue = lerp(Color, Color + float3(0.5, 0.45, 0.35), saturate(Body * 1.7 - H * 0.7));
-return Hue * Body * Body * Intensity;
-""", 3, UV=g.node(unreal.MaterialExpressionTextureCoordinate), P=g.world_position(),
-        Time=g.node(unreal.MaterialExpressionTime), Color=g.vector("Color", (1.0, 0.08, 0.03)),
-        Intensity=g.scalar("Intensity", 6.0))
-    g.to(color, P.MP_EMISSIVE_COLOR)
+    g.to(g.custom("return normalize(float3(Map.xy * lerp(0.55, 1.2, Part.r + Part.b), Map.z));", 3,
+                  Map=(bumps, "RGB"), Part=(part, "")), P.MP_NORMAL)
+    # Soaked: the skin shines in patches, which is what catches the moon and the torch.
+    g.to(g.custom("""
+float Skin = saturate(0.2 + C.g * 1.8);
+return lerp(lerp(Skin, 0.62, Part.r), 0.55, saturate(Part.g + Part.b));
+""", 1, C=(blotch, "RGB"), Part=(part, "")), P.MP_ROUGHNESS)
+    g.to(g.constant(0.28), P.MP_SPECULAR)
     return g.finish()
 
 
@@ -493,7 +555,10 @@ def foliage(folder, name, diffuse, normal, weather):
     bumps = g.node(unreal.MaterialExpressionTextureSample, texture=normal,
                    sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
     wet = g.weather(weather, "Wetness")
-    g.to(g.custom("return C * float3(1.5, 1.35, 0.9) * lerp(1.0, 0.65, Wet);", 3, C=(color, "RGB"), Wet=wet),
+    g.to(g.custom("""
+float3 Hue = lerp(float3(1.5, 1.4, 0.9), float3(3.0, 2.1, 0.85), saturate(Each * 2.6 - 1.5));
+return C * Hue * lerp(0.8, 1.25, frac(Each * 7.0)) * lerp(1.0, 0.65, Wet);
+""", 3, C=(color, "RGB"), Wet=wet, Each=g.node(unreal.MaterialExpressionPerInstanceRandom)),
          P.MP_BASE_COLOR)
     g.to(g.custom("return C * float3(0.8, 0.9, 0.35);", 3, C=(color, "RGB")), P.MP_SUBSURFACE_COLOR)
     g.to(g.custom("return saturate((max(C.r, max(C.g, C.b)) - 0.012) * 90);", 1, C=(color, "RGB")),
@@ -539,15 +604,14 @@ def build(folder, texture_folder, shape):
         "RoofMetal": make("RoofMetal", "rusty_painted_metal", (0.5, 0.07, 0.045), Metallic=0.3),
         "Glass": glowing(folder, "M_Glass", (1.0, 0.6, 0.25), 0.0, roughness=0.04, used_with_nanite=True),
         "Lens": glowing(folder, "M_Lens", (1.0, 0.82, 0.5), 0.0, base=(0.1, 0.09, 0.07)),
-        "Flame": flame(folder),
         "Rain": rain(folder, weather, shape),
         "DrownedSkin": drowned_skin(folder, textures),
         "DrownedEyes": glowing(folder, "M_DrownedEyes", (0.6, 1.0, 0.75), 18.0,
                                shading_model=unlit, used_with_skeletal_mesh=True),
         # The keeper's own hands: leather gloves and a yellow oilskin.
-        "Glove": worn(folder, "M_Glove", (0.095, 0.052, 0.026), 0.55, 0.35, 0.5),
-        "Sleeve": worn(folder, "M_Oilskin", (0.42, 0.24, 0.016), 0.38, 0.5, 0.25),
-        "SleeveTrim": worn(folder, "M_OilskinTrim", (0.12, 0.07, 0.012), 0.5, 0.4, 0.3),
+        "Glove": worn(folder, "M_Glove", (0.052, 0.032, 0.019), 0.62, 0.35, 0.55),
+        "Sleeve": worn(folder, "M_Oilskin", (0.23, 0.135, 0.016), 0.44, 0.5, 0.4),
+        "SleeveTrim": worn(folder, "M_OilskinTrim", (0.07, 0.042, 0.01), 0.55, 0.4, 0.35),
         # The Marigold. Her lamps burn bright enough to be seen through the weather.
         "ShipHull": make("ShipHull", "rusty_painted_metal", (0.09, 0.03, 0.025), Metallic=0.2),
         "ShipDeck": make("ShipDeck", "weathered_planks", (0.4, 0.32, 0.25)),
@@ -559,5 +623,4 @@ def build(folder, texture_folder, shape):
         "FlareGun": mapped(folder, "M_FlareGun", textures, "flare_gun"),
         # Not slots of any model: the game puts these on at run time.
         "Hide": hide(folder, textures),
-        "Blaze": blaze(folder),
     }

@@ -303,11 +303,14 @@ def vegetation(level, rng):
                 continue
             if not clear_of(x, y, LAMPS, 170) or not clear_of(x, y, [p for g in PICKUPS.values() for p in g], 85):
                 continue
+            # The worn paths stay bare, with a ragged edge.
+            if shape.path_distance(x, y) < rng.uniform(45, 130):
+                continue
             found.append((x, y))
         return found
 
-    scatter(level, "Grass", short, spots(9000, -0.15, 3.0), rng, (1.4, 2.6), 6500, True, sink=1.5)
-    scatter(level, "TallGrass", tall, spots(2600, 0.15, 11.0), rng, (1.1, 2.1), 8000, True, sink=1.5)
+    scatter(level, "Grass", short, spots(15000, -0.2, 3.0), rng, (1.4, 2.7), 6500, True, sink=1.5)
+    scatter(level, "TallGrass", tall, spots(4200, 0.08, 11.0), rng, (1.1, 2.3), 8000, True, sink=1.5)
 
     pebbles = [scan("rock_07"), scan("rock_09")]
 
