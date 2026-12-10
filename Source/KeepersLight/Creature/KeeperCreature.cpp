@@ -137,7 +137,7 @@ void AKeeperCreature::GetBody(FVector& Low, FVector& High, float& Radius) const
 	High = GetActorLocation() + FVector(0.f, 0.f, Half);
 }
 
-bool AKeeperCreature::Burn(float Damage)
+bool AKeeperCreature::Burn(float Damage, bool bHolds)
 {
 	// Still under the surf, nothing can reach it.
 	if (bDead || bRetreating || Rising > RiseSeconds * 0.6f)
@@ -146,6 +146,7 @@ bool AKeeperCreature::Burn(float Damage)
 	}
 	Vitality -= Damage;
 	Seared = SearSeconds;
+	Held = bHolds ? SearSeconds : Held;
 	Fright = FrightSeconds;
 	if (Vitality <= 0.f)
 	{
@@ -172,6 +173,7 @@ void AKeeperCreature::Die()
 void AKeeperCreature::Smoulder(float DeltaSeconds)
 {
 	Seared = FMath::Max(0.f, Seared - DeltaSeconds);
+	Held = FMath::Max(0.f, Held - DeltaSeconds);
 	Dying = bDead ? FMath::Min(DissolveSeconds, Dying + DeltaSeconds) : 0.f;
 	const float Gone = Dying / DissolveSeconds;
 	const float Hurt = 1.f - FMath::Clamp(Vitality / MaxVitality, 0.f, 1.f);
@@ -201,7 +203,7 @@ void AKeeperCreature::Smoulder(float DeltaSeconds)
 	// It writhes under the heat.
 	if (Rising <= 0.f)
 	{
-		const float Writhe = !bDead && Seared > 0.f ? 1.f : 0.f;
+		const float Writhe = !bDead && Held > 0.f ? 1.f : 0.f;
 		const float Time = GetWorld()->GetTimeSeconds() * 19.f + GetUniqueID() % 31;
 		GetMesh()->SetRelativeLocationAndRotation(
 			FVector(FMath::PerlinNoise1D(Time) * 7.f * Writhe, FMath::PerlinNoise1D(Time + 5.f) * 7.f * Writhe, MeshHeight),
@@ -287,7 +289,7 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 	const EKeeperCreatureMood Before = Mood;
 	const bool bLit = Lights->IsLit(Here);
 	Fright = bLit ? FrightSeconds : FMath::Max(0.f, Fright - DeltaSeconds);
-	Mood = KeeperCreatureRules::Decide(Fright > 0.f, Lights->IsLit(Player->GetActorLocation()),
+	Mood = KeeperCreatureRules::Decide(Fright > 0.f, Player->IsSheltered(),
 		ToPlayer.Size2D(), AttackRange);
 
 	if (Mood == EKeeperCreatureMood::Flee && Before != EKeeperCreatureMood::Flee && HissCooldown <= 0.f)
@@ -339,7 +341,7 @@ void AKeeperCreature::Tick(float DeltaSeconds)
 	}
 
 	// Heat holds it where it stands: no step and no swing until it passes.
-	if (Seared > 0.f)
+	if (Held > 0.f)
 	{
 		StrikeIn = 0.f;
 		SwingTime = 0.f;

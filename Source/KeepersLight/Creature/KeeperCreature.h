@@ -37,8 +37,8 @@ public:
 	/** Back into the sea and gone: dawn, or the run is over. */
 	void Retreat();
 
-	/** Heat from the beam or a flare. Returns false when it cannot be hurt. */
-	bool Burn(float Damage);
+	/** Heat from the beam, a flare or fire. bHolds pins it where it stands. Returns false when it cannot be hurt. */
+	bool Burn(float Damage, bool bHolds);
 
 	bool IsDead() const { return bDead; }
 	float GetVitality() const { return Vitality; }
@@ -109,8 +109,9 @@ private:
 	float HissCooldown = 0.f;
 	float Vitality = 100.f;
 	float MaxVitality = 100.f;
-	/** Time left held by heat that has just touched it. */
+	/** Time left alight from heat that has just touched it, and held fast by it. */
 	float Seared = 0.f;
+	float Held = 0.f;
 	/** How long it has been coming apart. */
 	float Dying = 0.f;
 	bool bRetreating = false;

@@ -293,6 +293,54 @@ void UKeeperSmokeTest::BuildSteps()
 		Player()->DisableInput(Cast<APlayerController>(Player()->GetController()));
 	});
 
+	// One shot of the pistol does for another.
+	Add(0.5f, [this]
+	{
+		Stand(DarkSpot);
+		const FVector At = DarkSpot + FVector(750.f, 0.f, 10.f);
+		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(&At);
+	});
+	Add(2.2f, [this]
+	{
+		Held = Player()->GetFlares();
+		if (Prey.IsValid())
+		{
+			LookAt(Prey->GetActorLocation());
+		}
+		Player()->EnableInput(Cast<APlayerController>(Player()->GetController()));
+		Key(EKeys::LeftMouseButton, true);
+	});
+	Add(0.1f, [this] { Key(EKeys::LeftMouseButton, false); Shot(TEXT("shot")); });
+	Add(0.9f, [this]
+	{
+		Check(Player()->GetFlares() == Held - 1, TEXT("The left mouse button spends a flare"));
+		Check(!Prey.IsValid() || Prey->IsDead(), TEXT("A flare destroys one of them"));
+		Player()->DisableInput(Cast<APlayerController>(Player()->GetController()));
+		Shot(TEXT("flare"));
+	});
+
+	// Shot into a cold barrel it lights the lot, and whatever stands by.
+	Add(0.5f, [this]
+	{
+		AKeeperLamp* Cold = FindAll<AKeeperLamp>(GetWorld())[1];
+		Stand(Cold->GetActorLocation() + FVector(-700.f, 0.f, 120.f));
+		const FVector At = Cold->GetActorLocation() + FVector(260.f, 0.f, 120.f);
+		Prey = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->SpawnCreature(&At);
+	});
+	Add(2.2f, [this]
+	{
+		AKeeperLamp* Cold = FindAll<AKeeperLamp>(GetWorld())[1];
+		Check(!Cold->IsBurning(), TEXT("The second barrel starts cold"));
+		LookAt(Cold->GetActorLocation() + FVector(0.f, 0.f, 60.f));
+		Player()->FireFlare();
+	});
+	Add(0.5f, [this] { Shot(TEXT("burst")); });
+	Add(0.5f, [this]
+	{
+		Check(FindAll<AKeeperLamp>(GetWorld())[1]->IsBurning(), TEXT("A flare lights the barrel"));
+		Check(!Prey.IsValid() || Prey->IsDead(), TEXT("The burst takes the one beside it"));
+	});
+
 	// The storm takes the power away and the keeper brings it back.
 	Add(1.f, [this]
 	{

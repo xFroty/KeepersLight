@@ -41,10 +41,10 @@ public:
 	void Add(UKeeperLightSource* Source) { Sources.AddUnique(Source); }
 	void Remove(UKeeperLightSource* Source) { Sources.Remove(Source); }
 
-	bool IsLit(const FVector& Point) const { return FindCovering(Point) != nullptr; }
+	bool IsLit(const FVector& Point, const AActor* Without = nullptr) const { return FindCovering(Point, Without) != nullptr; }
 
-	/** One of the lights reaching this spot, or null in the dark. */
-	const UKeeperLightSource* FindCovering(const FVector& Point) const;
+	/** One of the lights reaching this spot, or null in the dark. Lights carried by Without do not count. */
+	const UKeeperLightSource* FindCovering(const FVector& Point, const AActor* Without = nullptr) const;
 
 	/** Whether a light belonging to this kind of actor reaches the spot, whatever else does. */
 	bool IsLitBy(const FVector& Point, const UClass* OwnerClass) const;

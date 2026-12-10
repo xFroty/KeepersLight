@@ -12,6 +12,24 @@ namespace KeeperCombatRules
 	constexpr float BeamSpread = 3.5f;
 	/** The held beam eats the cell this many times faster than the plain torch. */
 	constexpr float BeamDrain = 3.f;
+	/** A flare that strikes; enough for any of the common ones. */
+	constexpr float FlareDamage = 150.f;
+	/** Per second, standing over a flare on the ground. */
+	constexpr float FlareGroundDamage = 25.f;
+	/** Per second, inside the circle of a burning barrel. */
+	constexpr float FireDamage = 22.f;
+	/** A barrel that a flare is shot into goes up all at once. */
+	constexpr float FireBurstDamage = 140.f;
+	constexpr float FireBurstRadius = 650.f;
+
+	/** Whether something moving from From to To comes within Radius of the axis Low to High. */
+	inline bool Passes(const FVector& From, const FVector& To, const FVector& Low, const FVector& High, float Radius)
+	{
+		FVector OnPath;
+		FVector OnBody;
+		FMath::SegmentDistToSegmentSafe(From, To, Low, High, OnPath, OnBody);
+		return FVector::DistSquared(OnPath, OnBody) <= FMath::Square(Radius);
+	}
 
 	/**
 	 * Whether a beam from Eye along Aim passes through a body: an upright capsule

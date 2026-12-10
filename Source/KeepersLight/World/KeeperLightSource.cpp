@@ -38,11 +38,11 @@ bool UKeeperLightSubsystem::IsLitBy(const FVector& Point, const UClass* OwnerCla
 	return false;
 }
 
-const UKeeperLightSource* UKeeperLightSubsystem::FindCovering(const FVector& Point) const
+const UKeeperLightSource* UKeeperLightSubsystem::FindCovering(const FVector& Point, const AActor* Without) const
 {
 	for (const UKeeperLightSource* Source : Sources)
 	{
-		if (Source && Source->Covers(Point))
+		if (Source && (!Without || Source->GetOwner() != Without) && Source->Covers(Point))
 		{
 			return Source;
 		}

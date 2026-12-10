@@ -10,7 +10,11 @@ class UKeeperLightSource;
 class UPointLightComponent;
 class UStaticMeshComponent;
 
-/** A barrel stove fed with wood. It makes a small safe circle while it burns. */
+/**
+ * A barrel stove fed with wood. While it burns it keeps a circle the drowned
+ * will not enter, burns any that do, and warms the keeper. A flare shot into it
+ * sends it up all at once.
+ */
 UCLASS()
 class AKeeperLamp : public AActor, public IKeeperInteractable
 {
@@ -26,6 +30,9 @@ public:
 	virtual void Interact(AKeeperCharacter& Player) override;
 
 	bool IsBurning() const { return BurnSeconds > 0.f; }
+
+	/** A flare has landed in it: a burst of fire, and it is alight whether it was or not. */
+	void Flare();
 
 private:
 	void Refresh();
@@ -47,4 +54,6 @@ private:
 	TObjectPtr<UAudioComponent> Crackle;
 
 	float BurnSeconds = 0.f;
+	/** 1 as a flare sets it off, fading to 0. */
+	float Burst = 0.f;
 };

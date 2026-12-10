@@ -56,7 +56,15 @@ public:
 	void AddTrauma(float Amount);
 
 	bool IsFlashlightOn() const;
+	/** Standing in light that keeps them off: a lamp, a fire or a flare, not the torch in hand. */
+	bool IsSheltered() const;
 	void SetFlashlight(bool bOn);
+
+	/** Fires the pistol, if it is loaded. */
+	void FireFlare();
+	int32 GetFlares() const { return Flares; }
+	int32 GetFlareCapacity() const { return FlareCapacity; }
+	void AddFlares(int32 Count);
 
 	/** The held beam: narrow, fierce and hungry. It burns what it is on. */
 	void StartFocus();
@@ -101,6 +109,8 @@ private:
 	void UpdateBattery(float DeltaSeconds);
 	/** Shapes the beam and burns whatever it is held on. */
 	void UpdateBeam(float DeltaSeconds);
+	/** The kick and flash of the pistol. */
+	void UpdatePistol(float DeltaSeconds);
 	/** Footsteps, head bob, the sway of the torch hand and the wider view while running. */
 	void UpdateBody(float DeltaSeconds);
 	void ReturnFromSea();
@@ -119,6 +129,13 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Hand;
+
+	/** The flare pistol, in the other hand. */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> Pistol;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UPointLightComponent> Muzzle;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USpotLightComponent> Flashlight;
@@ -151,6 +168,11 @@ private:
 	float BrokenOffAt = 0.f;
 	FVector StartLocation = FVector::ZeroVector;
 	int32 Resources[3] = { 0, 0, 0 };
+	int32 Flares = 3;
+	int32 FlareCapacity = 6;
+	/** Time until the pistol can fire again, and how far it is still kicked back. */
+	float Reload = 0.f;
+	float Kick = 0.f;
 	float Health = 100.f;
 	float Battery = 100.f;
 	float Stamina = 100.f;

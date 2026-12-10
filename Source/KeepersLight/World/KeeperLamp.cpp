@@ -2,8 +2,11 @@
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Creature/KeeperCreature.h"
+#include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
 #include "Player/KeeperCharacter.h"
+#include "Rules/KeeperCombat.h"
 #include "World/KeeperArt.h"
 #include "World/KeeperAudio.h"
 #include "World/KeeperLightSource.h"
@@ -12,7 +15,9 @@ namespace
 {
 	constexpr float SecondsPerLog = 40.f;
 	constexpr float MaxSeconds = 120.f;
-	constexpr float FlameCandelas = 70.f;
+	constexpr float FlameCandelas = 80.f;
+	constexpr float CircleRadius = 560.f;
+	constexpr float SecondsPerFlare = 30.f;
 }
 
 AKeeperLamp::AKeeperLamp()
@@ -30,7 +35,8 @@ AKeeperLamp::AKeeperLamp()
 	Flame->SourceRadius = 24.f;
 	Flame->IntensityUnits = ELightUnits::Candelas;
 	Flame->Intensity = FlameCandelas;
-	Flame->AttenuationRadius = 1200.f;
+	// Lights as far as it keeps them off, and not much further.
+	Flame->AttenuationRadius = CircleRadius * 1.55f;
 	Flame->LightColor = FColor(255, 142, 52);
 
 	Embers = CreateDefaultSubobject<UPointLightComponent>(TEXT("Embers"));
@@ -44,7 +50,7 @@ AKeeperLamp::AKeeperLamp()
 
 	Zone = CreateDefaultSubobject<UKeeperLightSource>(TEXT("Zone"));
 	Zone->SetupAttachment(RootComponent);
-	Zone->Radius = 480.f;
+	Zone->Radius = CircleRadius;
 }
 
 void AKeeperLamp::BeginPlay()
@@ -64,17 +70,50 @@ void AKeeperLamp::Tick(float DeltaSeconds)
 		// Wind and rain strip a fire faster every night.
 		const float Hunger = 1.f + 0.18f * (State->GetClock().DayNumber - 1);
 		BurnSeconds = FMath::Max(0.f, BurnSeconds - DeltaSeconds * Hunger);
+
+		if (const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>())
+		{
+			const TArray<TObjectPtr<AKeeperCreature>> Ashore = Mode->GetCreatures();
+			for (AKeeperCreature* Creature : Ashore)
+			{
+				if (IsValid(Creature) && Zone->Covers(Creature->GetActorLocation()))
+				{
+					Creature->Burn(KeeperCombatRules::FireDamage * DeltaSeconds, false);
+				}
+			}
+		}
 	}
+	Burst = FMath::Max(0.f, Burst - DeltaSeconds * 0.9f);
 
 	if (IsBurning())
 	{
 		const float Time = GetWorld()->GetTimeSeconds() + GetUniqueID() % 97;
-		Flame->SetIntensity(FlameCandelas * (0.9f + 0.1f * FMath::PerlinNoise1D(Time * 6.f)));
+		Flame->SetIntensity(FlameCandelas * (0.9f + 0.1f * FMath::PerlinNoise1D(Time * 6.f)) * (1.f + 5.f * Burst));
+		Flame->SetAttenuationRadius(CircleRadius * 1.55f * (1.f + 0.7f * Burst));
 		// A dying fire shrinks, so it can be read from across the island.
 		const float Size = FMath::Lerp(0.55f, 1.15f, FMath::Min(1.f, BurnSeconds / 60.f));
-		Fire->SetRelativeScale3D(FVector(Size, Size, Size * (1.f + 0.08f * FMath::PerlinNoise1D(Time * 9.f))));
+		Fire->SetRelativeScale3D(FVector(Size, Size, Size * (1.f + 0.08f * FMath::PerlinNoise1D(Time * 9.f))) * (1.f + 2.2f * Burst));
 	}
 	KeeperAudio::Drive(Crackle, IsBurning() ? 0.8f : 0.f, DeltaSeconds);
+	Refresh();
+}
+
+void AKeeperLamp::Flare()
+{
+	BurnSeconds = FMath::Min(MaxSeconds, BurnSeconds + SecondsPerFlare);
+	Burst = 1.f;
+	KeeperAudio::PlayAt(this, TEXT("explosion"), GetActorLocation(), 0.7f, 1.35f, 5000.f);
+	if (const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>())
+	{
+		const TArray<TObjectPtr<AKeeperCreature>> Ashore = Mode->GetCreatures();
+		for (AKeeperCreature* Creature : Ashore)
+		{
+			if (IsValid(Creature) && FVector::Dist2D(Creature->GetActorLocation(), GetActorLocation()) < KeeperCombatRules::FireBurstRadius)
+			{
+				Creature->Burn(KeeperCombatRules::FireBurstDamage, false);
+			}
+		}
+	}
 	Refresh();
 }
 

@@ -51,12 +51,13 @@ AKeeperGenerator::AKeeperGenerator()
 	Floodlight->SetRelativeLocation(FVector(35.f, 90.f, 375.f));
 	Floodlight->IntensityUnits = ELightUnits::Candelas;
 	Floodlight->Intensity = 130.f;
-	Floodlight->AttenuationRadius = 2200.f;
+	// Lights as far as it keeps them off, and not much further.
+	Floodlight->AttenuationRadius = 1600.f;
 	Floodlight->LightColor = FColor(255, 224, 180);
 
 	Zone = CreateDefaultSubobject<UKeeperLightSource>(TEXT("Zone"));
 	Zone->SetupAttachment(RootComponent);
-	Zone->Radius = 900.f;
+	Zone->Radius = 1100.f;
 }
 
 void AKeeperGenerator::BeginPlay()

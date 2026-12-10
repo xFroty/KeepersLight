@@ -24,8 +24,10 @@
 #include "Rules/KeeperCombat.h"
 #include "World/KeeperArt.h"
 #include "World/KeeperAudio.h"
+#include "World/KeeperFlare.h"
 #include "World/KeeperGenerator.h"
 #include "World/KeeperInteractable.h"
+#include "World/KeeperLamp.h"
 #include "World/KeeperLightSource.h"
 
 namespace
@@ -45,6 +47,7 @@ namespace
 	constexpr float SecondWind = 30.f;
 	constexpr float DayHealing = 6.f;
 	constexpr float LitHealing = 3.f;
+	constexpr float FireHealing = 8.f;
 	constexpr float StrideLength = 150.f;
 	/** Where the torch hand rests in view, and how it is cocked so the sleeve shows. */
 	const FVector CarryRest(52.f, 13.f, -21.f);
@@ -61,6 +64,11 @@ namespace
 	constexpr float TorchZoneRadius = 1100.f;
 	constexpr float TorchZoneAngle = 22.f;
 	constexpr float BeamZoneAngle = 9.f;
+	/** Where the pistol rests in view, low on the left. */
+	const FVector PistolRest(46.f, -15.f, -13.5f);
+	const FRotator PistolTilt(3.f, 7.f, 4.f);
+	constexpr float ReloadSeconds = 0.9f;
+	constexpr float MuzzleCandelas = 90.f;
 }
 
 AKeeperCharacter::AKeeperCharacter()
@@ -97,6 +105,22 @@ AKeeperCharacter::AKeeperCharacter()
 		Piece->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
 		Piece->bOnlyOwnerSee = true;
 	}
+
+	Pistol = KeeperArt::AddEffect(this, TEXT("Pistol"), KeeperArt::Mesh(TEXT("SM_FlareGun")), PistolRest, Camera);
+	Pistol->SetRelativeRotation(PistolTilt);
+	Pistol->SetRelativeScale3D(FVector(CarryScale));
+	Pistol->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
+	Pistol->bOnlyOwnerSee = true;
+
+	Muzzle = CreateDefaultSubobject<UPointLightComponent>(TEXT("Muzzle"));
+	Muzzle->SetupAttachment(Camera);
+	Muzzle->SetRelativeLocation(FVector(75.f, -18.f, -10.f));
+	Muzzle->IntensityUnits = ELightUnits::Candelas;
+	Muzzle->Intensity = 0.f;
+	Muzzle->AttenuationRadius = 900.f;
+	Muzzle->LightColor = FColor(255, 90, 40);
+	Muzzle->CastShadows = false;
+	Muzzle->SetVisibility(false);
 
 	Spill = CreateDefaultSubobject<UPointLightComponent>(TEXT("Spill"));
 	Spill->SetupAttachment(Carry);
@@ -191,6 +215,7 @@ void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	UInputAction* UseAction = MakeButton({ EKeys::E });
 	UInputAction* FlashlightAction = MakeButton({ EKeys::F });
 	UInputAction* FocusAction = MakeButton({ EKeys::RightMouseButton });
+	UInputAction* FireAction = MakeButton({ EKeys::LeftMouseButton });
 	UInputAction* RestartAction = MakeButton({ EKeys::R });
 	UInputAction* PauseAction = MakeButton({ EKeys::Escape, EKeys::P });
 
@@ -215,6 +240,7 @@ void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Enhanced->BindAction(FlashlightAction, ETriggerEvent::Started, this, &AKeeperCharacter::ToggleFlashlight);
 	Enhanced->BindAction(FocusAction, ETriggerEvent::Started, this, &AKeeperCharacter::StartFocus);
 	Enhanced->BindAction(FocusAction, ETriggerEvent::Completed, this, &AKeeperCharacter::StopFocus);
+	Enhanced->BindAction(FireAction, ETriggerEvent::Started, this, &AKeeperCharacter::FireFlare);
 	Enhanced->BindAction(RestartAction, ETriggerEvent::Started, this, &AKeeperCharacter::PlayAgain);
 	Enhanced->BindAction(PauseAction, ETriggerEvent::Started, this, &AKeeperCharacter::Pause);
 }
@@ -229,6 +255,7 @@ void AKeeperCharacter::Tick(float DeltaSeconds)
 	UpdateHealth(DeltaSeconds);
 	UpdateBattery(DeltaSeconds);
 	UpdateBeam(DeltaSeconds);
+	UpdatePistol(DeltaSeconds);
 	Trauma = FMath::Max(0.f, Trauma - DeltaSeconds * 1.5f);
 	KillFlash = FMath::Max(0.f, KillFlash - DeltaSeconds * 2.5f);
 	if (Health > 0.f)
@@ -248,6 +275,7 @@ void AKeeperCharacter::Collapse(float DeltaSeconds)
 	{
 		SetFlashlight(false);
 		Carry->SetVisibility(false, true);
+		Pistol->SetVisibility(false);
 		Camera->bUsePawnControlRotation = false;
 		Camera->SetRelativeRotation(FRotator(GetControlRotation().Pitch, 0.f, 0.f));
 	}
@@ -375,11 +403,85 @@ void AKeeperCharacter::UpdateBeam(float DeltaSeconds)
 		// Walls, rocks and the tower stop it.
 		if (KeeperCombatRules::BeamHits(Eye, Aim, Low, High, Radius, KeeperCombatRules::BeamRange, KeeperCombatRules::BeamSpread)
 			&& !GetWorld()->LineTraceTestByObjectType(Eye, Creature->GetActorLocation(), FCollisionObjectQueryParams(ECC_WorldStatic))
-			&& Creature->Burn(KeeperCombatRules::BeamDamage * DeltaSeconds))
+			&& Creature->Burn(KeeperCombatRules::BeamDamage * DeltaSeconds, true))
 		{
 			BurnFeedback = 1.f;
 		}
 	}
+}
+
+bool AKeeperCharacter::IsSheltered() const
+{
+	return GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->IsLit(GetActorLocation(), this);
+}
+
+void AKeeperCharacter::AddFlares(int32 Count)
+{
+	Flares = FMath::Min(FlareCapacity, Flares + Count);
+}
+
+void AKeeperCharacter::FireFlare()
+{
+	AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	if (Health <= 0.f || Reload > 0.f || !State || !State->IsPlaying())
+	{
+		return;
+	}
+	if (Flares <= 0)
+	{
+		Reload = 0.4f;
+		KeeperAudio::Play(this, TEXT("dry_fire"), 0.8f);
+		State->Say(FString(), TEXT("No flares left."), 3.f);
+		return;
+	}
+
+	const FVector Eye = Camera->GetComponentLocation();
+	const FRotationMatrix View(GetControlRotation());
+	const FVector Ahead = View.GetUnitAxis(EAxis::X);
+	const FVector Right = View.GetUnitAxis(EAxis::Y);
+	const FVector Up = View.GetUnitAxis(EAxis::Z);
+	// Aim at what the crosshair is on, allowing for the drop on the way there.
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(KeeperFire), false, this);
+	FHitResult Hit;
+	FVector Target = Eye + Ahead * 3000.f;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_Visibility, Params))
+	{
+		Target = Hit.ImpactPoint;
+	}
+	FVector From = Eye + Ahead * 55.f - Right * 14.f - Up * 12.f;
+	// Against a wall the muzzle would be on the far side of it.
+	if (GetWorld()->LineTraceTestByObjectType(Eye, From, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+	{
+		From = Eye;
+	}
+	const float Flight = FVector::Dist(From, Target) / AKeeperFlare::Speed;
+	Target.Z += 0.5f * FMath::Abs(GetWorld()->GetGravityZ()) * AKeeperFlare::GravityScale * Flight * Flight;
+
+	FActorSpawnParameters Spawn;
+	Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AKeeperFlare* Flare = GetWorld()->SpawnActor<AKeeperFlare>(From, (Target - From).Rotation(), Spawn))
+	{
+		Flare->Launch(Target - From);
+		--Flares;
+		Reload = ReloadSeconds;
+		Kick = 1.f;
+		AddTrauma(0.25f);
+		KeeperAudio::Play(this, TEXT("flare_shot"), 0.9f, FMath::FRandRange(0.95f, 1.05f));
+	}
+}
+
+void AKeeperCharacter::UpdatePistol(float DeltaSeconds)
+{
+	Reload = FMath::Max(0.f, Reload - DeltaSeconds);
+	Kick = FMath::FInterpTo(Kick, 0.f, DeltaSeconds, 7.f);
+	Muzzle->SetVisibility(Kick > 0.4f);
+	Muzzle->SetIntensity(MuzzleCandelas * Kick);
+	// Thrown up by the shot, and dipped out of the way while it is reloaded.
+	const float Broken = Reload > 0.f ? FMath::Sin(PI * Reload / ReloadSeconds) : 0.f;
+	const float Breathe = FMath::Sin(GetWorld()->GetTimeSeconds() * 1.7f + 1.f) * 0.3f;
+	const float Dip = -FMath::Abs(FMath::Sin(StepPhase * PI)) * 1.6f * BobAmount;
+	Pistol->SetRelativeLocation(PistolRest + FVector(-7.f * Kick, 0.f, Dip + Breathe - 6.f * Broken));
+	Pistol->SetRelativeRotation(PistolTilt + FRotator(24.f * Kick - 30.f * Broken, 0.f, -14.f * Broken) + Sway);
 }
 
 void AKeeperCharacter::AddTrauma(float Amount)
@@ -454,9 +556,11 @@ void AKeeperCharacter::UpdateHealth(float DeltaSeconds)
 		{
 			Health = FMath::Min(100.f, Health + DayHealing * DeltaSeconds);
 		}
-		else if (GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->IsLit(GetActorLocation()))
+		else if (IsSheltered())
 		{
-			Health = FMath::Min(100.f, Health + LitHealing * DeltaSeconds);
+			// A fire warms as well as guards.
+			const bool bByFire = GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->IsLitBy(GetActorLocation(), AKeeperLamp::StaticClass());
+			Health = FMath::Min(100.f, Health + (bByFire ? FireHealing : LitHealing) * DeltaSeconds);
 		}
 	}
 	HurtFlash = FMath::Max(0.f, HurtFlash - DeltaSeconds * 1.6f);
@@ -470,7 +574,7 @@ float AKeeperCharacter::Dread() const
 {
 	const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>();
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
-	if (!Mode || !State || !State->IsPlaying() || GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->IsLit(GetActorLocation()))
+	if (!Mode || !State || !State->IsPlaying() || IsSheltered())
 	{
 		return 0.f;
 	}

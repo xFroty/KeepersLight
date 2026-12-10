@@ -247,6 +247,23 @@ TSharedRef<SWidget> SKeeperHud::MakeCondition()
 {
 	return SNew(SVerticalBox)
 		.Visibility(this, &SKeeperHud::PlayingVisibility)
+		// At night, the one thing worth knowing at a glance.
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
+		[
+			SNew(STextBlock)
+			.Font(Title(18.f, 200))
+			.ShadowOffset(FVector2D(1.5f, 1.5f))
+			.ShadowColorAndOpacity(FLinearColor::Black)
+			.ColorAndOpacity_Lambda([this] { return FSlateColor(Player() && Player()->IsSheltered() ? Amber : Blood); })
+			.Text_Lambda([this]
+			{
+				if (!State() || !State()->IsNight() || !Player())
+				{
+					return FText::GetEmpty();
+				}
+				return Player()->IsSheltered() ? INVTEXT("SAFE IN THE LIGHT") : INVTEXT("IN THE DARK");
+			})
+		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
 		[
 			MakeBar(INVTEXT("HEALTH"), [this] { return Player() ? Player()->GetHealth() / 100.f : 0.f; },
@@ -288,6 +305,22 @@ TSharedRef<SWidget> SKeeperHud::MakeStock()
 			]
 		];
 	}
+	// The pistol's flares stand a little apart from the things gathered.
+	Row->AddSlot().AutoWidth().Padding(52.f, 0.f, 0.f, 0.f)
+	[
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			SNew(STextBlock).Font(Title(30.f, 0)).ShadowOffset(FVector2D(1.5f, 1.5f)).ShadowColorAndOpacity(FLinearColor::Black)
+			.ColorAndOpacity_Lambda([this] { return FSlateColor(Player() && Player()->GetFlares() > 0 ? Ivory : Blood); })
+			.Text_Lambda([this] { return Player() ? ::Text(FString::FromInt(Player()->GetFlares())) : FText::GetEmpty(); })
+		]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			SNew(STextBlock).Font(Title(13.f, 200)).ColorAndOpacity(Amber).Text(INVTEXT("FLARES"))
+			.ShadowOffset(FVector2D(1.f, 1.f))
+		]
+	];
 	return Row;
 }
 
@@ -348,7 +381,7 @@ TSharedRef<SWidget> SKeeperHud::MakeKeys()
 				{
 					return FString(Elapsed < 30.f ? TEXT("WASD  MOVE     SHIFT  RUN     E  USE     F  TORCH     ESC  PAUSE") : TEXT(""));
 				}
-				return FString(Elapsed < 20.f ? TEXT("F  TORCH     WHAT COMES OUT OF THE SEA CANNOT BEAR THE LIGHT") : TEXT(""));
+				return FString(Elapsed < 25.f ? TEXT("HOLD RIGHT MOUSE  BURN THEM     LEFT MOUSE  FLARE     F  TORCH") : TEXT(""));
 			})
 		];
 }

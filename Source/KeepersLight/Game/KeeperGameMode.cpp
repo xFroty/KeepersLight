@@ -203,7 +203,7 @@ void AKeeperGameMode::Strike(EKeeperStormEvent Event)
 		Event == EKeeperStormEvent::BreakerTrips ? TEXT("breaker tripped") : TEXT("generator stalled"));
 }
 
-void AKeeperGameMode::SpawnCreature()
+AKeeperCreature* AKeeperGameMode::SpawnCreature(const FVector* At)
 {
 	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 	const AKeeperGameState* State = GetGameState<AKeeperGameState>();
@@ -211,14 +211,16 @@ void AKeeperGameMode::SpawnCreature()
 	const float PlayerYaw = Player ? Player->GetActorLocation().Rotation().Yaw : 0.f;
 	const float Side = FMath::RandBool() ? 1.f : -1.f;
 	const float Yaw = PlayerYaw + Side * FMath::FRandRange(95.f, 170.f);
-	const FVector Location = FRotator(0.f, Yaw, 0.f).Vector() * ShoreRadius + FVector(0.f, 0.f, 220.f);
+	const FVector Location = At ? *At : FRotator(0.f, Yaw, 0.f).Vector() * ShoreRadius + FVector(0.f, 0.f, 220.f);
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	if (AKeeperCreature* Creature = GetWorld()->SpawnActor<AKeeperCreature>(Location, FRotator(0.f, Yaw + 180.f, 0.f), Params))
+	AKeeperCreature* Creature = GetWorld()->SpawnActor<AKeeperCreature>(Location, FRotator(0.f, Yaw + 180.f, 0.f), Params);
+	if (Creature)
 	{
 		Creature->SetNight(State->GetClock().DayNumber);
 		Creatures.Add(Creature);
 		UE_LOG(LogKeepersLight, Log, TEXT("Creature %d came ashore"), Creatures.Num());
 	}
+	return Creature;
 }

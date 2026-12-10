@@ -31,6 +31,9 @@ public:
 
 	int32 GetBurned() const { return Burned; }
 
+	/** One more comes ashore: out of sight on the shore, or at At when a test wants it somewhere. */
+	AKeeperCreature* SpawnCreature(const FVector* At = nullptr);
+
 	/** Does one piece of storm damage now. */
 	void Strike(EKeeperStormEvent Event);
 
@@ -43,7 +46,6 @@ public:
 
 private:
 	void HandlePhase(EKeeperPhase Phase);
-	void SpawnCreature();
 	/** Puts the Marigold on the horizon, due abreast of the island at dawn. */
 	void SendShip();
 
