@@ -47,16 +47,17 @@ if ($Only -eq "effects") {
 python (Join-Path $PSScriptRoot "fetch_assets.py") (Join-Path $source "polyhaven")
 if ($LASTEXITCODE -ne 0) { throw "Download failed." }
 
-foreach ($script in "build_models.py", "build_creature.py", "build_props.py") {
+foreach ($script in "build_models.py", "build_creature.py", "build_props.py", "build_vessels.py") {
     & $Blender --background --python-exit-code 1 --python (Join-Path $PSScriptRoot "blender\$script") -- (Join-Path $source "models")
     if ($LASTEXITCODE -ne 0) { throw "Blender failed in $script." }
 }
 
 # The editor cannot overwrite these while its classes hold them, so they are made anew.
-foreach ($folder in "Materials", "Meshes", "Creature", "Effects") {
+foreach ($folder in "Materials", "Meshes", "Creature", "Effects", "Vessels") {
     Remove-Generated $folder
 }
 
 Invoke-EditorScript "import_art" "KEEPER_ART_IMPORTED"
+Invoke-EditorScript "import_vessels" "KEEPER_VESSELS_IMPORTED"
 Invoke-EditorScript "build_effects" "KEEPER_EFFECTS_BUILT"
 Invoke-EditorScript "build_island" "KEEPER_ISLAND_BUILT"
