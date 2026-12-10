@@ -6,11 +6,11 @@
 
 class AKeeperCreature;
 class UAudioComponent;
+class UKeeperFlame;
 class UKeeperLightSource;
 class UPointLightComponent;
 class UProjectileMovementComponent;
 class USphereComponent;
-class UStaticMeshComponent;
 
 /**
  * A flare out of the keeper's pistol. What it strikes burns; where it comes to
@@ -44,7 +44,7 @@ private:
 	TObjectPtr<UProjectileMovementComponent> Flight;
 
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> Flames;
+	TObjectPtr<UKeeperFlame> Flames;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UPointLightComponent> Glare;

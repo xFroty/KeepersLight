@@ -7,12 +7,11 @@
 #include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
 #include "Kismet/GameplayStatics.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Player/KeeperCharacter.h"
 #include "Rules/KeeperCombat.h"
-#include "UObject/ConstructorHelpers.h"
 #include "World/KeeperArt.h"
 #include "World/KeeperAudio.h"
+#include "World/KeeperFx.h"
 #include "World/KeeperLightSource.h"
 
 namespace
@@ -20,8 +19,6 @@ namespace
 	/** How long the ground burns after, and the circle that keeps them off while it does. */
 	constexpr float GroundSeconds = 7.f;
 	constexpr float GroundRadius = 400.f;
-	constexpr float BlastSeconds = 0.7f;
-	constexpr float BlastCandelas = 1400.f;
 	constexpr float GroundCandelas = 90.f;
 	/** One keg sets off the next after a beat. */
 	constexpr float ChainDelay = 0.22f;
@@ -34,10 +31,9 @@ AKeeperKeg::AKeeperKeg()
 
 	Drum = KeeperArt::Add(this, TEXT("Drum"), KeeperArt::Scan(TEXT("Barrel_01")));
 
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Fire(TEXT("/Game/KeepersLight/Art/Materials/M_Blaze.M_Blaze"));
-	Flames = KeeperArt::AddEffect(this, TEXT("Flames"), KeeperArt::Mesh(TEXT("SM_Flames")));
-	Flames->SetMaterial(0, Fire.Object);
-	Flames->SetVisibility(false);
+	Pool = CreateDefaultSubobject<UKeeperFlame>(TEXT("Pool"));
+	Pool->SetupAttachment(RootComponent);
+	Pool->Shape(190.f, 155.f, 19, 36, 7);
 
 	Glare = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glare"));
 	Glare->SetupAttachment(RootComponent);
@@ -57,11 +53,6 @@ AKeeperKeg::AKeeperKeg()
 void AKeeperKeg::BeginPlay()
 {
 	Super::BeginPlay();
-	if (UMaterialInstanceDynamic* Flame = Flames->CreateAndSetMaterialInstanceDynamic(0))
-	{
-		Flame->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 0.22f, 0.02f));
-		Flame->SetScalarParameterValue(TEXT("Intensity"), 1.1f);
-	}
 	if (AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>())
 	{
 		State->OnPhaseChanged.AddWeakLambda(this, [this](EKeeperPhase Phase)
@@ -97,6 +88,7 @@ void AKeeperKeg::Explode()
 	Drum->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	const FVector Here = GetActorLocation();
+	AKeeperBlast::Spawn(GetWorld(), Here);
 	KeeperAudio::PlayAt(this, TEXT("explosion"), Here, 1.f, FMath::FRandRange(0.92f, 1.08f), 9000.f);
 
 	if (AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>())
@@ -140,7 +132,7 @@ void AKeeperKeg::Restore()
 	Burning = 0.f;
 	Drum->SetVisibility(true);
 	Drum->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	Flames->SetVisibility(false);
+	Pool->SetStrength(0.f);
 	Glare->SetVisibility(false);
 	Zone->bLit = false;
 }
@@ -164,22 +156,19 @@ void AKeeperKeg::Tick(float DeltaSeconds)
 	Burning -= DeltaSeconds;
 	Since += DeltaSeconds;
 	const bool bAlight = Burning > 0.f;
-	Flames->SetVisibility(bAlight);
 	Glare->SetVisibility(bAlight);
 	Zone->bLit = bAlight;
 	if (!bAlight)
 	{
+		Pool->SetStrength(0.f);
 		return;
 	}
 
-	// A fireball that settles into a pool of burning spirit.
-	const float Blast = FMath::Max(0.f, 1.f - Since / BlastSeconds);
+	// The blast itself is its own actor; what stays here is the pool of burning spirit.
 	const float Fade = FMath::Min(1.f, Burning / 2.f);
 	const float Flicker = 0.85f + 0.15f * FMath::PerlinNoise1D(Since * 11.f);
-	const float Wide = FMath::Lerp(3.2f * Fade, 8.f, Blast);
-	Flames->SetRelativeScale3D(FVector(Wide, Wide, FMath::Lerp(1.4f * Fade, 7.f, Blast) * Flicker));
-	Glare->SetIntensity((GroundCandelas * Fade + BlastCandelas * Blast * Blast) * Flicker);
-	Glare->SetAttenuationRadius(GroundRadius * 1.7f + 1800.f * Blast);
+	Pool->SetStrength(Fade * FMath::Min(1.f, 0.35f + Since));
+	Glare->SetIntensity(GroundCandelas * Fade * Flicker);
 
 	if (const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>())
 	{

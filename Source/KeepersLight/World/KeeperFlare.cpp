@@ -3,16 +3,13 @@
 #include "Components/AudioComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SphereComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Creature/KeeperCreature.h"
 #include "EngineUtils.h"
 #include "Game/KeeperGameMode.h"
 #include "GameFramework/ProjectileMovementComponent.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Rules/KeeperCombat.h"
-#include "UObject/ConstructorHelpers.h"
-#include "World/KeeperArt.h"
 #include "World/KeeperAudio.h"
+#include "World/KeeperFx.h"
 #include "World/KeeperKeg.h"
 #include "World/KeeperLamp.h"
 #include "World/KeeperLightSource.h"
@@ -50,11 +47,10 @@ AKeeperFlare::AKeeperFlare()
 	Flight->Friction = 0.7f;
 	Flight->BounceVelocityStopSimulatingThreshold = 90.f;
 
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Fire(TEXT("/Game/KeepersLight/Art/Materials/M_Blaze.M_Blaze"));
-	Flames = KeeperArt::AddEffect(this, TEXT("Flames"), KeeperArt::Mesh(TEXT("SM_Flames")), FVector(0.f, 0.f, -6.f));
-	Flames->SetMaterial(0, Fire.Object);
-	Flames->SetRelativeScale3D(FVector(0.5f));
-	Flames->SetUsingAbsoluteRotation(true);
+	Flames = CreateDefaultSubobject<UKeeperFlame>(TEXT("Flames"));
+	Flames->SetupAttachment(RootComponent);
+	Flames->Shape(0.f, 46.f, 2, 28, 5);
+	Flames->Dye(FLinearColor(1.f, 0.06f, 0.02f));
 
 	Glare = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glare"));
 	Glare->SetupAttachment(RootComponent);
@@ -77,11 +73,6 @@ void AKeeperFlare::BeginPlay()
 {
 	Super::BeginPlay();
 	Last = GetActorLocation();
-	if (UMaterialInstanceDynamic* Flame = Flames->CreateAndSetMaterialInstanceDynamic(0))
-	{
-		Flame->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 0.06f, 0.02f));
-		Flame->SetScalarParameterValue(TEXT("Intensity"), 2.5f);
-	}
 	Hiss = KeeperAudio::Loop(RootComponent, TEXT("flare_loop"), 3500.f);
 }
 
@@ -103,7 +94,7 @@ void AKeeperFlare::Tick(float DeltaSeconds)
 	const float Noise = FMath::PerlinNoise1D(Age * 23.f + GetUniqueID() % 53);
 	const float Sputter = Left < 1.f && Noise < 0.f ? 0.3f : 1.f;
 	Glare->SetIntensity(GlareCandelas * (0.85f + 0.15f * Noise) * FMath::Sqrt(Left) * Sputter);
-	Flames->SetRelativeScale3D(FVector(0.5f * (0.4f + 0.6f * Left)));
+	Flames->SetStrength(Age < BurnTime ? FMath::Square(0.4f + 0.6f * Left) * Sputter : 0.f);
 	Zone->bLit = Left > 0.25f;
 	KeeperAudio::Drive(Hiss, 0.8f * Left, DeltaSeconds, 8.f);
 

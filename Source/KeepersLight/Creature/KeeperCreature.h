@@ -10,6 +10,7 @@ class AKeeperCharacter;
 class AKeeperGenerator;
 class UAnimSequence;
 class UAudioComponent;
+class UKeeperFlame;
 class UKeeperLightSubsystem;
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
@@ -88,7 +89,7 @@ private:
 
 	/** Flames that lick up it while it burns. */
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> Flames;
+	TObjectPtr<UKeeperFlame> Flames;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UPointLightComponent> Glow;
@@ -101,9 +102,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> Eyes;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInstanceDynamic> Flame;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> Sizzle;

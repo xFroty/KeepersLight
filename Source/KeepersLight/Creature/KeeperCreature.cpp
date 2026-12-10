@@ -20,6 +20,7 @@
 #include "World/KeeperArt.h"
 #include "World/KeeperAudio.h"
 #include "World/KeeperFuseBox.h"
+#include "World/KeeperFx.h"
 #include "World/KeeperGenerator.h"
 #include "World/KeeperLightSource.h"
 
@@ -108,12 +109,12 @@ AKeeperCreature::AKeeperCreature()
 	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Skin(TEXT("/Game/KeepersLight/Art/Materials/M_Hide.M_Hide"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Fire(TEXT("/Game/KeepersLight/Art/Materials/M_Blaze.M_Blaze"));
 	HideMaterial = Skin.Object;
 
-	Flames = KeeperArt::AddEffect(this, TEXT("Flames"), KeeperArt::Mesh(TEXT("SM_Flames")), FVector(0.f, 0.f, -45.f));
-	Flames->SetMaterial(0, Fire.Object);
-	Flames->SetVisibility(false);
+	Flames = CreateDefaultSubobject<UKeeperFlame>(TEXT("Flames"));
+	Flames->SetupAttachment(RootComponent);
+	Flames->SetRelativeLocation(FVector(0.f, 0.f, -45.f));
+	Flames->Shape(26.f, 82.f, 4, 14, 3);
 
 	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glow"));
 	Glow->SetupAttachment(RootComponent);
@@ -141,12 +142,6 @@ void AKeeperCreature::BeginPlay()
 	if (Stare != INDEX_NONE)
 	{
 		Eyes = GetMesh()->CreateAndSetMaterialInstanceDynamic(Stare);
-	}
-	Flame = Flames->CreateAndSetMaterialInstanceDynamic(0);
-	if (Flame)
-	{
-		Flame->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 0.2f, 0.015f));
-		Flame->SetScalarParameterValue(TEXT("Intensity"), 0.35f);
 	}
 	Sizzle = KeeperAudio::Loop(RootComponent, TEXT("burn_loop"), 3000.f);
 
@@ -267,11 +262,10 @@ void AKeeperCreature::Smoulder(float DeltaSeconds)
 
 	const bool bAlight = bDead || Seared > 0.f;
 	const float Height = bDead ? FMath::Sin(PI * FMath::Min(1.f, Gone * 0.85f + 0.15f)) * 2.2f : 0.7f + Hurt * 0.8f;
-	Flames->SetVisibility(bAlight);
+	Flames->SetStrength(bAlight ? FMath::Square(Height * Size * 0.85f) : 0.f);
 	Glow->SetVisibility(bAlight);
 	if (bAlight)
 	{
-		Flames->SetRelativeScale3D(FVector(Height * 1.5f, Height * 1.5f, Height * 1.7f));
 		const float Flicker = 0.8f + 0.2f * FMath::PerlinNoise1D(GetWorld()->GetTimeSeconds() * 17.f);
 		Glow->SetIntensity((bDead ? 60.f * (1.f - Gone) : 14.f + 20.f * Hurt) * Size * Flicker);
 	}

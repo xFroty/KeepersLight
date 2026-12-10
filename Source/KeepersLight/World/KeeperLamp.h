@@ -6,6 +6,7 @@
 #include "KeeperLamp.generated.h"
 
 class UAudioComponent;
+class UKeeperFlame;
 class UKeeperLightSource;
 class UPointLightComponent;
 class UStaticMeshComponent;
@@ -38,7 +39,7 @@ private:
 	void Refresh();
 
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> Fire;
+	TObjectPtr<UKeeperFlame> Fire;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UPointLightComponent> Flame;

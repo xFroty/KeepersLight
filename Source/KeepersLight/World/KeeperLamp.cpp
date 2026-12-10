@@ -10,6 +10,7 @@
 #include "Rules/KeeperCombat.h"
 #include "World/KeeperArt.h"
 #include "World/KeeperAudio.h"
+#include "World/KeeperFx.h"
 #include "World/KeeperLightSource.h"
 
 namespace
@@ -27,7 +28,10 @@ AKeeperLamp::AKeeperLamp()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
 	KeeperArt::Add(this, TEXT("Stove"), KeeperArt::Scan(TEXT("barrel_stove")));
-	Fire = KeeperArt::AddEffect(this, TEXT("Fire"), KeeperArt::Mesh(TEXT("SM_Flames")), FVector(0.f, 0.f, 76.f));
+	Fire = CreateDefaultSubobject<UKeeperFlame>(TEXT("Fire"));
+	Fire->SetupAttachment(RootComponent);
+	Fire->SetRelativeLocation(FVector(0.f, 0.f, 74.f));
+	Fire->Shape(16.f, 120.f, 4, 18, 4);
 
 	Flame = CreateDefaultSubobject<UPointLightComponent>(TEXT("Flame"));
 	Flame->SetupAttachment(RootComponent);
@@ -95,7 +99,7 @@ void AKeeperLamp::Tick(float DeltaSeconds)
 		Flame->SetAttenuationRadius(FireCircle * 1.55f * (1.f + 0.7f * Burst));
 		// A dying fire shrinks, so it can be read from across the island.
 		const float Size = FMath::Lerp(0.55f, 1.15f, FMath::Min(1.f, BurnSeconds / 60.f));
-		Fire->SetRelativeScale3D(FVector(Size, Size, Size * (1.f + 0.08f * FMath::PerlinNoise1D(Time * 9.f))) * (1.f + 2.2f * Burst));
+		Fire->SetStrength(FMath::Square(Size * (1.f + 1.4f * Burst)));
 	}
 	KeeperAudio::Drive(Crackle, IsBurning() ? 0.8f : 0.f, DeltaSeconds);
 	Refresh();
@@ -106,6 +110,7 @@ void AKeeperLamp::Flare()
 	BurnSeconds = FMath::Min(MaxSeconds, BurnSeconds + SecondsPerFlare);
 	Burst = 1.f;
 	KeeperAudio::PlayAt(this, TEXT("explosion"), GetActorLocation(), 0.7f, 1.35f, 5000.f);
+	AKeeperBlast::Spawn(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 70.f), 0.4f, false);
 	if (const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>())
 	{
 		const TArray<TObjectPtr<AKeeperCreature>> Ashore = Mode->GetCreatures();
@@ -125,7 +130,10 @@ void AKeeperLamp::Refresh()
 	Zone->bLit = IsBurning();
 	Flame->SetVisibility(IsBurning());
 	Embers->SetVisibility(IsBurning());
-	Fire->SetVisibility(IsBurning());
+	if (!IsBurning())
+	{
+		Fire->SetStrength(0.f);
+	}
 }
 
 FString AKeeperLamp::GetPrompt(const AKeeperCharacter& Player) const

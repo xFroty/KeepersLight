@@ -5,6 +5,7 @@
 #include "World/KeeperInteractable.h"
 #include "KeeperKeg.generated.h"
 
+class UKeeperFlame;
 class UKeeperLightSource;
 class UPointLightComponent;
 class UStaticMeshComponent;
@@ -41,7 +42,7 @@ private:
 	TObjectPtr<UStaticMeshComponent> Drum;
 
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> Flames;
+	TObjectPtr<UKeeperFlame> Pool;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UPointLightComponent> Glare;
