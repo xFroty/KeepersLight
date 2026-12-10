@@ -33,6 +33,28 @@ It uses Lumen and Nanite, so it wants a DirectX 12 graphics card. It is develope
 
 There are three difficulties: *Calm*, *Keeper* (the default) and *Storm*, which change how fast and hard the drowned come at you, how long they stay frightened and how long the lamp may be dark. Settings also cover mouse sensitivity, invert Y, volume, field of view, brightness, graphics quality, window mode and vertical sync. Switching to another window pauses the game. A whole run takes about a quarter of an hour.
 
+## What was made from scratch, and what was not
+
+### Made from scratch for this game
+
+| What | Details |
+|---|---|
+| Models | The island, sea, lighthouse, shed, floodlight mast, breaker box, the steamer *Marigold*, the keeper's gloved hand, flames and rain. Built in Blender by the scripts in `Tools/blender/`. |
+| The drowned | The creature's model, skeleton and its idle, walk and attack animations. |
+| Sounds | All 28: weather, sea, thunder, footsteps, generator, fire, heartbeat, foghorn, the creature's voice and the rest. Synthesized by `Tools/make_sounds.py`, with no recordings or sample libraries. |
+| Everything else | The C++ code, menus and HUD, materials, the layout of the map, the story and all text, and the icon and splash screen (taken from a frame of the game). |
+
+### Taken from elsewhere
+
+| What | From | License |
+|---|---|---|
+| 30 scanned models: cliffs and rocks, grass, dead wood, the generator, barrels, crates, jerrycan, toolbox, torch, radio, lantern, pier, buoy, lifebuoy, tyre | [Poly Haven](https://polyhaven.com) | CC0 |
+| 7 surface textures: ground, sand, mossy rock, plaster, stone wall, rusty metal, planks | [Poly Haven](https://polyhaven.com) | CC0 |
+| Typefaces Cinzel and EB Garamond | [Google Fonts](https://github.com/google/fonts) | SIL Open Font License |
+| The engine, its lighting and sky, the cloud material, a sphere for the floodlight lenses and the small font on distance markers | Unreal Engine 5.8, referenced rather than copied into this repository | Epic's license |
+
+Nothing here was paid for and nothing comes from Fab. Each downloaded asset is listed with its link in [docs/assets.md](docs/assets.md).
+
 ## Building from source
 
 1. Install Unreal Engine 5.8, Visual Studio 2022 with the C++ game development tools, and Git LFS.
