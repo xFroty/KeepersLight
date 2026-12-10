@@ -35,6 +35,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void BeginPlay() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
+	/** The view shakes; where the keeper is aiming does not. */
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
 	int32 GetResource(EKeeperResource Type) const { return Resources[static_cast<int32>(Type)]; }
 	void AddResource(EKeeperResource Type, int32 Amount);
@@ -47,10 +49,24 @@ public:
 	bool IsWinded() const { return bWinded; }
 	/** 1 right after a blow, fading to 0. */
 	float GetHurtFlash() const { return HurtFlash; }
-	void Hurt(float Damage);
+	void Hurt(float Damage, const FVector& From);
+	/** Where the last blow came from. */
+	FVector GetHurtFrom() const { return HurtFrom; }
+	/** Jolts the view; 1 is as hard as it gets. */
+	void AddTrauma(float Amount);
 
 	bool IsFlashlightOn() const;
 	void SetFlashlight(bool bOn);
+
+	/** The held beam: narrow, fierce and hungry. It burns what it is on. */
+	void StartFocus();
+	void StopFocus();
+	bool IsFocusing() const { return bWantsFocus && IsFlashlightOn(); }
+	/** 1 while the beam is burning something, fading to 0. */
+	float GetBurnFeedback() const { return BurnFeedback; }
+	/** 1 as something the keeper burned comes apart, fading to 0. */
+	float GetKillFlash() const { return KillFlash; }
+	void NoteKill() { KillFlash = 1.f; }
 
 	/** The interactable the player is looking at, if any. */
 	AActor* GetFocused() const { return Focused.Get(); }
@@ -83,6 +99,8 @@ private:
 	/** How near something unlit has crept, 0 to 1. */
 	float Dread() const;
 	void UpdateBattery(float DeltaSeconds);
+	/** Shapes the beam and burns whatever it is held on. */
+	void UpdateBeam(float DeltaSeconds);
 	/** Footsteps, head bob, the sway of the torch hand and the wider view while running. */
 	void UpdateBody(float DeltaSeconds);
 	void ReturnFromSea();
@@ -138,11 +156,20 @@ private:
 	float Stamina = 100.f;
 	float RestDelay = 0.f;
 	float HurtFlash = 0.f;
+	FVector HurtFrom = FVector::ZeroVector;
+	float Trauma = 0.f;
+	/** 0 for the plain torch, 1 for the full beam. */
+	float Focus = 0.f;
+	float BurnFeedback = 0.f;
+	float KillFlash = 0.f;
 	float Fallen = 0.f;
 	float StepPhase = 0.f;
 	float BobAmount = 0.f;
 	FRotator LastView = FRotator::ZeroRotator;
 	FRotator Sway = FRotator::ZeroRotator;
 	bool bWantsSprint = false;
+	bool bWantsFocus = false;
+	/** The beam lit a torch that was off, so letting go puts it out again. */
+	bool bLitForFocus = false;
 	bool bWinded = false;
 };

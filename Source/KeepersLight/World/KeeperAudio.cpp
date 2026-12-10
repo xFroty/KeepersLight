@@ -44,7 +44,9 @@ TArray<USoundBase*> KeeperAudio::LoadAll()
 		TEXT("creature_attack"), TEXT("creature_flee"), TEXT("creature_idle_1"), TEXT("creature_idle_2"),
 		TEXT("creature_idle_3"), TEXT("dawn"), TEXT("fire_loop"), TEXT("foghorn"), TEXT("gen_loop"), TEXT("heartbeat_loop"),
 		TEXT("hurt"), TEXT("ignite"), TEXT("pour"), TEXT("repair"), TEXT("step_1"), TEXT("step_2"), TEXT("step_3"),
-		TEXT("step_4"), TEXT("step_5"), TEXT("take"), TEXT("thunder_1"), TEXT("thunder_2"), TEXT("thunder_3") })
+		TEXT("step_4"), TEXT("step_5"), TEXT("take"), TEXT("thunder_1"), TEXT("thunder_2"), TEXT("thunder_3"),
+		TEXT("burn_loop"), TEXT("craft"), TEXT("creature_die"), TEXT("dry_fire"), TEXT("explosion"), TEXT("flare_loop"),
+		TEXT("flare_shot"), TEXT("roar"), TEXT("screech"), TEXT("stomp"), TEXT("upgrade"), TEXT("wave_call") })
 	{
 		Sounds.Add(Find(Name));
 	}

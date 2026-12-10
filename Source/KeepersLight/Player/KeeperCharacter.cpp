@@ -21,6 +21,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/KeeperHUD.h"
 #include "Player/KeeperSettings.h"
+#include "Rules/KeeperCombat.h"
 #include "World/KeeperArt.h"
 #include "World/KeeperAudio.h"
 #include "World/KeeperGenerator.h"
@@ -50,6 +51,16 @@ namespace
 	const FRotator CarryTilt(-5.f, 0.f, -9.f);
 	constexpr float CarryScale = 0.85f;
 	constexpr float GlassGlow = 14.f;
+	/** The torch as carried, and drawn tight into a beam. */
+	constexpr float TorchCandelas = 260.f;
+	constexpr float BeamCandelas = 1500.f;
+	constexpr float TorchInner = 11.f;
+	constexpr float TorchOuter = 25.f;
+	constexpr float BeamInner = 3.f;
+	constexpr float BeamOuter = 10.f;
+	constexpr float TorchZoneRadius = 1100.f;
+	constexpr float TorchZoneAngle = 22.f;
+	constexpr float BeamZoneAngle = 9.f;
 }
 
 AKeeperCharacter::AKeeperCharacter()
@@ -101,18 +112,18 @@ AKeeperCharacter::AKeeperCharacter()
 	Flashlight->SetupAttachment(Camera);
 	Flashlight->SetRelativeLocation(FVector(34.f, 16.f, -14.f));
 	Flashlight->IntensityUnits = ELightUnits::Candelas;
-	Flashlight->Intensity = 260.f;
+	Flashlight->Intensity = TorchCandelas;
 	Flashlight->AttenuationRadius = 2600.f;
-	Flashlight->InnerConeAngle = 11.f;
-	Flashlight->OuterConeAngle = 25.f;
+	Flashlight->InnerConeAngle = TorchInner;
+	Flashlight->OuterConeAngle = TorchOuter;
 	Flashlight->LightColor = FColor(255, 240, 214);
 	Flashlight->VolumetricScatteringIntensity = 2.f;
 	Flashlight->SetVisibility(false);
 
 	FlashlightZone = CreateDefaultSubobject<UKeeperLightSource>(TEXT("FlashlightZone"));
 	FlashlightZone->SetupAttachment(Camera);
-	FlashlightZone->Radius = 1100.f;
-	FlashlightZone->HalfAngle = 22.f;
+	FlashlightZone->Radius = TorchZoneRadius;
+	FlashlightZone->HalfAngle = TorchZoneAngle;
 }
 
 void AKeeperCharacter::BeginPlay()
@@ -178,7 +189,8 @@ void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	UInputAction* JumpAction = MakeButton({ EKeys::SpaceBar });
 	UInputAction* SprintAction = MakeButton({ EKeys::LeftShift });
 	UInputAction* UseAction = MakeButton({ EKeys::E });
-	UInputAction* FlashlightAction = MakeButton({ EKeys::F, EKeys::RightMouseButton });
+	UInputAction* FlashlightAction = MakeButton({ EKeys::F });
+	UInputAction* FocusAction = MakeButton({ EKeys::RightMouseButton });
 	UInputAction* RestartAction = MakeButton({ EKeys::R });
 	UInputAction* PauseAction = MakeButton({ EKeys::Escape, EKeys::P });
 
@@ -201,6 +213,8 @@ void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Enhanced->BindAction(UseAction, ETriggerEvent::Started, this, &AKeeperCharacter::PressUse);
 	Enhanced->BindAction(UseAction, ETriggerEvent::Completed, this, &AKeeperCharacter::ReleaseUse);
 	Enhanced->BindAction(FlashlightAction, ETriggerEvent::Started, this, &AKeeperCharacter::ToggleFlashlight);
+	Enhanced->BindAction(FocusAction, ETriggerEvent::Started, this, &AKeeperCharacter::StartFocus);
+	Enhanced->BindAction(FocusAction, ETriggerEvent::Completed, this, &AKeeperCharacter::StopFocus);
 	Enhanced->BindAction(RestartAction, ETriggerEvent::Started, this, &AKeeperCharacter::PlayAgain);
 	Enhanced->BindAction(PauseAction, ETriggerEvent::Started, this, &AKeeperCharacter::Pause);
 }
@@ -214,6 +228,9 @@ void AKeeperCharacter::Tick(float DeltaSeconds)
 	UpdateBreath(DeltaSeconds);
 	UpdateHealth(DeltaSeconds);
 	UpdateBattery(DeltaSeconds);
+	UpdateBeam(DeltaSeconds);
+	Trauma = FMath::Max(0.f, Trauma - DeltaSeconds * 1.5f);
+	KillFlash = FMath::Max(0.f, KillFlash - DeltaSeconds * 2.5f);
 	if (Health > 0.f)
 	{
 		UpdateBody(DeltaSeconds);
@@ -258,7 +275,7 @@ bool AKeeperCharacter::SpendResource(EKeeperResource Type, int32 Amount)
 	return true;
 }
 
-void AKeeperCharacter::Hurt(float Damage)
+void AKeeperCharacter::Hurt(float Damage, const FVector& From)
 {
 	AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
 	if (!State || !State->IsPlaying())
@@ -267,6 +284,8 @@ void AKeeperCharacter::Hurt(float Damage)
 	}
 	Health = FMath::Max(0.f, Health - Damage);
 	HurtFlash = 1.f;
+	HurtFrom = From;
+	AddTrauma(0.35f + Damage / 90.f);
 	ReleaseUse();
 	KeeperAudio::Play(this, TEXT("hurt"), 0.9f, FMath::FRandRange(0.94f, 1.06f));
 	if (Health <= 0.f)
@@ -296,7 +315,89 @@ void AKeeperCharacter::SetFlashlight(bool bOn)
 void AKeeperCharacter::ToggleFlashlight()
 {
 	KeeperAudio::Play(this, TEXT("click"), 0.6f);
+	bLitForFocus = false;
 	SetFlashlight(!IsFlashlightOn());
+}
+
+void AKeeperCharacter::StartFocus()
+{
+	if (Health <= 0.f)
+	{
+		return;
+	}
+	bWantsFocus = true;
+	bLitForFocus = !IsFlashlightOn();
+	KeeperAudio::Play(this, TEXT("click"), 0.6f, 1.35f);
+	SetFlashlight(true);
+}
+
+void AKeeperCharacter::StopFocus()
+{
+	bWantsFocus = false;
+	if (bLitForFocus)
+	{
+		bLitForFocus = false;
+		SetFlashlight(false);
+	}
+}
+
+void AKeeperCharacter::UpdateBeam(float DeltaSeconds)
+{
+	const bool bBeam = IsFocusing();
+	Focus = FMath::FInterpTo(Focus, bBeam ? 1.f : 0.f, DeltaSeconds, 14.f);
+	Flashlight->SetInnerConeAngle(FMath::Lerp(TorchInner, BeamInner, Focus));
+	Flashlight->SetOuterConeAngle(FMath::Lerp(TorchOuter, BeamOuter, Focus));
+	// The narrow beam only keeps off what it is actually on.
+	FlashlightZone->HalfAngle = bBeam ? BeamZoneAngle : TorchZoneAngle;
+	FlashlightZone->Radius = bBeam ? KeeperCombatRules::BeamRange : TorchZoneRadius;
+	BurnFeedback = FMath::Max(0.f, BurnFeedback - DeltaSeconds * 6.f);
+
+	const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>();
+	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	if (!bBeam || !Mode || !State || !State->IsPlaying())
+	{
+		return;
+	}
+	const FVector Eye = Camera->GetComponentLocation();
+	const FVector Aim = GetControlRotation().Vector();
+	// A copy: one that burns up leaves the list.
+	const TArray<TObjectPtr<AKeeperCreature>> Ashore = Mode->GetCreatures();
+	for (AKeeperCreature* Creature : Ashore)
+	{
+		if (!IsValid(Creature))
+		{
+			continue;
+		}
+		FVector Low;
+		FVector High;
+		float Radius = 0.f;
+		Creature->GetBody(Low, High, Radius);
+		// Walls, rocks and the tower stop it.
+		if (KeeperCombatRules::BeamHits(Eye, Aim, Low, High, Radius, KeeperCombatRules::BeamRange, KeeperCombatRules::BeamSpread)
+			&& !GetWorld()->LineTraceTestByObjectType(Eye, Creature->GetActorLocation(), FCollisionObjectQueryParams(ECC_WorldStatic))
+			&& Creature->Burn(KeeperCombatRules::BeamDamage * DeltaSeconds))
+		{
+			BurnFeedback = 1.f;
+		}
+	}
+}
+
+void AKeeperCharacter::AddTrauma(float Amount)
+{
+	Trauma = FMath::Min(1.f, Trauma + Amount);
+}
+
+void AKeeperCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Super::CalcCamera(DeltaTime, OutResult);
+	const float Shake = Trauma * Trauma;
+	if (Shake > 0.f)
+	{
+		const float Time = GetWorld()->GetTimeSeconds();
+		OutResult.Rotation.Pitch += FMath::PerlinNoise1D(Time * 31.f) * 4.f * Shake;
+		OutResult.Rotation.Yaw += FMath::PerlinNoise1D(Time * 27.f + 3.f) * 4.f * Shake;
+		OutResult.Rotation.Roll += FMath::PerlinNoise1D(Time * 23.f + 9.f) * 5.f * Shake;
+	}
 }
 
 void AKeeperCharacter::UpdateBattery(float DeltaSeconds)
@@ -304,10 +405,11 @@ void AKeeperCharacter::UpdateBattery(float DeltaSeconds)
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
 	if (IsFlashlightOn())
 	{
-		Battery = FMath::Max(0.f, Battery - DeltaSeconds * 100.f / BatterySeconds);
+		const float Drain = IsFocusing() ? KeeperCombatRules::BeamDrain : 1.f;
+		Battery = FMath::Max(0.f, Battery - Drain * DeltaSeconds * 100.f / BatterySeconds);
 		// The beam stutters when the cell is nearly flat.
 		const bool bStutter = Battery < 15.f && FMath::PerlinNoise1D(GetWorld()->GetTimeSeconds() * 14.f) > 0.25f;
-		Flashlight->SetIntensity(bStutter ? 60.f : 260.f);
+		Flashlight->SetIntensity((bStutter ? 0.25f : 1.f) * FMath::Lerp(TorchCandelas, BeamCandelas, Focus));
 		if (Battery <= 0.f)
 		{
 			SetFlashlight(false);

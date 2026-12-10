@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Creature/KeeperCreature.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "KeeperSmokeTest.generated.h"
 
@@ -49,4 +50,6 @@ private:
 	FVector WalkFrom = FVector::ZeroVector;
 	/** The kind of thing the E key was pressed on. */
 	int32 Held = 0;
+	/** The one the beam is being tried on. */
+	TWeakObjectPtr<AKeeperCreature> Prey;
 };

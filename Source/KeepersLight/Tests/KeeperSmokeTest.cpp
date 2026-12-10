@@ -257,6 +257,42 @@ void UKeeperSmokeTest::BuildSteps()
 		Shot(TEXT("flashlight"));
 	});
 
+	// Held on it, the beam does more than drive it off.
+	Add(0.5f, [this]
+	{
+		Player()->SetFlashlight(false);
+		const auto& Creatures = GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures();
+		if (!Creatures.IsEmpty())
+		{
+			Prey = Creatures[0];
+			Stand(DarkSpot);
+			Prey->SetActorLocation(DarkSpot + FVector(450.f, 0.f, 10.f));
+			LookAt(Prey->GetActorLocation());
+		}
+		Player()->EnableInput(Cast<APlayerController>(Player()->GetController()));
+		Key(EKeys::RightMouseButton, true);
+	});
+	Add(0.8f, [this]
+	{
+		Check(Prey.IsValid() && Prey->GetVitality() < 80.f, TEXT("The right mouse button burns it"));
+		if (Prey.IsValid())
+		{
+			LookAt(Prey->GetActorLocation());
+		}
+		Shot(TEXT("beam"));
+	});
+	Add(4.f, [this]
+	{
+		Check(GetWorld()->GetAuthGameMode<AKeeperGameMode>()->GetCreatures().IsEmpty(), TEXT("Held long enough, the beam burns it up"));
+		Shot(TEXT("burned"));
+	}, [this] { return !Prey.IsValid() || Prey->IsDead(); });
+	Add(0.2f, [this] { Key(EKeys::RightMouseButton, false); });
+	Add(0.3f, [this]
+	{
+		Check(!Player()->IsFlashlightOn(), TEXT("Letting go puts out a torch the beam lit"));
+		Player()->DisableInput(Cast<APlayerController>(Player()->GetController()));
+	});
+
 	// The storm takes the power away and the keeper brings it back.
 	Add(1.f, [this]
 	{

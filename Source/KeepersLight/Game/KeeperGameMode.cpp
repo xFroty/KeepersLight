@@ -115,6 +115,17 @@ void AKeeperGameMode::HandlePhase(EKeeperPhase Phase)
 	}
 }
 
+void AKeeperGameMode::NoteDeath(AKeeperCreature& Creature)
+{
+	Creatures.Remove(&Creature);
+	++Burned;
+	if (AKeeperCharacter* Keeper = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		Keeper->NoteKill();
+	}
+	UE_LOG(LogKeepersLight, Log, TEXT("One of the drowned burned (%d)"), Burned);
+}
+
 void AKeeperGameMode::SendShip()
 {
 	if (!Ship)

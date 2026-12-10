@@ -409,6 +409,61 @@ void AKeeperHUD::UpdateTasks()
 	Tasks.Add({ TEXT("Stay in the light until dawn") });
 }
 
+void AKeeperHUD::DrawFight(const AKeeperCharacter& Player, float UI)
+{
+	const FVector2D Middle(Canvas->ClipX * 0.5f, Canvas->ClipY * 0.5f);
+	const auto Line = [this, UI](const FVector2D& From, const FVector2D& To, const FLinearColor& Color, float Thickness)
+	{
+		FCanvasLineItem Item(From, To);
+		Item.SetColor(Color);
+		Item.LineThickness = Thickness * UI;
+		Item.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Item);
+	};
+	/** An arc around the middle of the screen; zero degrees is up. */
+	const auto Arc = [&Line, Middle, UI](float From, float To, float Radius, const FLinearColor& Color, float Thickness)
+	{
+		constexpr int32 Steps = 12;
+		const auto At = [Middle, Radius, UI](float Degrees)
+		{
+			const float Angle = FMath::DegreesToRadians(Degrees);
+			return Middle + FVector2D(FMath::Sin(Angle), -FMath::Cos(Angle)) * Radius * UI;
+		};
+		for (int32 Step = 0; Step < Steps; ++Step)
+		{
+			Line(At(FMath::Lerp(From, To, Step / float(Steps))), At(FMath::Lerp(From, To, (Step + 1) / float(Steps))), Color, Thickness);
+		}
+	};
+
+	if (Player.GetBurnFeedback() > 0.f)
+	{
+		// Four short arcs close round whatever the beam is burning.
+		const FLinearColor Heat(1.f, 0.93f, 0.7f, Player.GetBurnFeedback());
+		for (int32 Quarter = 0; Quarter < 4; ++Quarter)
+		{
+			Arc(Quarter * 90.f + 22.f, Quarter * 90.f + 68.f, 26.f, Heat, 3.f);
+		}
+	}
+	if (Player.GetKillFlash() > 0.f)
+	{
+		const FLinearColor Bright(1.f, 0.82f, 0.5f, Player.GetKillFlash());
+		const float Out = (30.f - 12.f * Player.GetKillFlash()) * UI;
+		for (const FVector2D& Corner : { FVector2D(1, 1), FVector2D(-1, 1), FVector2D(1, -1), FVector2D(-1, -1) })
+		{
+			Line(Middle + Corner * Out * 0.45f, Middle + Corner * Out, Bright, 3.f);
+		}
+	}
+	if (Player.GetHurtFlash() > 0.f)
+	{
+		// Which way to turn: a red crescent on the side the blow came from.
+		const float Bearing = FRotator::NormalizeAxis(
+			(Player.GetHurtFrom() - Player.GetActorLocation()).Rotation().Yaw - Player.GetControlRotation().Yaw);
+		const FLinearColor Blow(0.9f, 0.05f, 0.02f, FMath::Min(1.f, Player.GetHurtFlash() * 1.4f));
+		Arc(Bearing - 28.f, Bearing + 28.f, 190.f, Blow, 9.f);
+		Arc(Bearing - 18.f, Bearing + 18.f, 204.f, Blow, 5.f);
+	}
+}
+
 void AKeeperHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -421,6 +476,7 @@ void AKeeperHUD::DrawHUD()
 	}
 
 	const float UI = Canvas->ClipY / 1080.f;
+	DrawFight(*Player, UI);
 	const auto Mark = [this, Player, UI](const FVector& Spot, const FLinearColor& Color)
 	{
 		const float Metres = FVector::Dist2D(Spot, Player->GetActorLocation()) / 100.f;

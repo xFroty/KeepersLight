@@ -1,5 +1,6 @@
 #include "Misc/AutomationTest.h"
 #include "Rules/KeeperClock.h"
+#include "Rules/KeeperCombat.h"
 #include "Rules/KeeperCreatureRules.h"
 #include "Rules/KeeperNight.h"
 
@@ -57,6 +58,28 @@ bool FKeeperCreatureRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Cone lights what is ahead"), IsInLight(FVector(500, 50, 0), Origin, Forward, 1000.f, 25.f));
 	TestFalse(TEXT("Cone misses what is beside"), IsInLight(FVector(100, 400, 0), Origin, Forward, 1000.f, 25.f));
 	TestFalse(TEXT("Cone misses what is behind"), IsInLight(FVector(-500, 0, 0), Origin, Forward, 1000.f, 25.f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKeeperCombatRulesTest, "KeepersLight.Rules.Combat",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FKeeperCombatRulesTest::RunTest(const FString& Parameters)
+{
+	using namespace KeeperCombatRules;
+
+	// A body five metres ahead, 40 cm in the radius.
+	const FVector Eye(0.f, 0.f, 160.f);
+	const FVector Low(500.f, 0.f, 40.f);
+	const FVector High(500.f, 0.f, 160.f);
+	const auto Hits = [&](const FVector& Aim) { return BeamHits(Eye, Aim, Low, High, 40.f, BeamRange, BeamSpread); };
+	TestTrue(TEXT("Burns what it points at"), Hits(FVector(1.f, 0.f, 0.f)));
+	TestTrue(TEXT("Burns the legs too"), Hits(Low - Eye));
+	TestTrue(TEXT("A near miss still singes"), Hits(FVector(500.f, 55.f, 0.f)));
+	TestFalse(TEXT("A wide miss does nothing"), Hits(FVector(500.f, 150.f, 0.f)));
+	TestFalse(TEXT("Nothing behind the keeper burns"), Hits(FVector(-1.f, 0.f, 0.f)));
+	TestFalse(TEXT("The beam gives out with distance"),
+		BeamHits(Eye, FVector::ForwardVector, FVector(2500.f, 0.f, 40.f), FVector(2500.f, 0.f, 160.f), 40.f, BeamRange, BeamSpread));
 	return true;
 }
 

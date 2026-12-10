@@ -26,6 +26,11 @@ public:
 
 	AKeeperShip* GetShip() const { return Ship; }
 
+	/** One of them has been destroyed. */
+	void NoteDeath(AKeeperCreature& Creature);
+
+	int32 GetBurned() const { return Burned; }
+
 	/** Does one piece of storm damage now. */
 	void Strike(EKeeperStormEvent Event);
 
@@ -53,4 +58,5 @@ private:
 	int32 NextBeat = 0;
 	int32 ToSpawn = 0;
 	float SpawnIn = 0.f;
+	int32 Burned = 0;
 };

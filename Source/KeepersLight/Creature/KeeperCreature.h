@@ -6,12 +6,17 @@
 #include "KeeperCreature.generated.h"
 
 class UAnimSequence;
+class UAudioComponent;
 class UKeeperLightSubsystem;
+class UMaterialInstanceDynamic;
+class UPointLightComponent;
+class UStaticMeshComponent;
 
 /**
  * What comes out of the sea at night. It walks straight at the keeper in the
  * dark, circles when the keeper stands in light and flees when lit itself, and
- * for a few seconds after.
+ * for a few seconds after. Enough heat from the focused beam, a flare or burning
+ * fuel takes it apart.
  */
 UCLASS()
 class AKeeperCreature : public ACharacter
@@ -32,6 +37,15 @@ public:
 	/** Back into the sea and gone: dawn, or the run is over. */
 	void Retreat();
 
+	/** Heat from the beam or a flare. Returns false when it cannot be hurt. */
+	bool Burn(float Damage);
+
+	bool IsDead() const { return bDead; }
+	float GetVitality() const { return Vitality; }
+
+	/** The axis and girth of the body, which beams and flares are tested against. */
+	void GetBody(FVector& Low, FVector& High, float& Radius) const;
+
 private:
 	/** The closest direction to Goal that is neither blocked nor, when asked, lit. */
 	FVector Steer(const FVector& Goal, const AActor* Prey, const UKeeperLightSubsystem& Lights, bool bAvoidLight);
@@ -40,6 +54,31 @@ private:
 	void Animate();
 	/** Groans now and then so it can be heard before it is seen. */
 	void Voice(float DeltaSeconds);
+	/** The glow, the flames and the hiss of something being burned. */
+	void Smoulder(float DeltaSeconds);
+	void Die();
+
+	/** Flames that lick up it while it burns. */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> Flames;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UPointLightComponent> Glow;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> HideMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> Hide;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> Eyes;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> Flame;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> Sizzle;
 
 	UPROPERTY()
 	TObjectPtr<UAnimSequence> IdleClip;
@@ -68,5 +107,12 @@ private:
 	float Rising = 0.f;
 	float NextGroan = 2.f;
 	float HissCooldown = 0.f;
+	float Vitality = 100.f;
+	float MaxVitality = 100.f;
+	/** Time left held by heat that has just touched it. */
+	float Seared = 0.f;
+	/** How long it has been coming apart. */
+	float Dying = 0.f;
 	bool bRetreating = false;
+	bool bDead = false;
 };

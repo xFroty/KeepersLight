@@ -6,6 +6,7 @@
 #include "KeeperHUD.generated.h"
 
 class ACameraActor;
+class AKeeperCharacter;
 class AKeeperGenerator;
 class AKeeperLamp;
 class SWidget;
@@ -67,6 +68,8 @@ private:
 	/** Switching to another window pauses the run. */
 	void OnFocusChanged(const bool bFocused);
 	void UpdateTasks();
+	/** Marks round the crosshair: burning, a kill and where a blow came from. */
+	void DrawFight(const AKeeperCharacter& Player, float UI);
 	/** The two gradients the interface is shaded with. */
 	void MakeShading();
 	/** Wraps a widget so it keeps its proportions at any resolution. */
