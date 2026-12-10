@@ -26,6 +26,7 @@
 #include "Widgets/Layout/SDPIScaler.h"
 #include "Creature/KeeperCreature.h"
 #include "World/KeeperFuseBox.h"
+#include "World/KeeperBench.h"
 #include "World/KeeperGenerator.h"
 #include "World/KeeperLamp.h"
 #include "World/KeeperShip.h"
@@ -380,7 +381,11 @@ void AKeeperHUD::UpdateTasks()
 			Tasks.Add({ FString::Printf(TEXT("Fill its tank before dark  (%d%%)"), Fuel), Fuel >= 90 });
 		}
 		Tasks.Add({ FString::Printf(TEXT("Gather wood for the fire barrels  (%d burning)"), Burning), Burning >= 2 });
-		if (Generator->IsPowering() && State->GetClock().PhaseRemaining() > 20.f)
+		if (Generator->IsPowering() && Player->GetFlares() < AKeeperBench::FlaresPerPack && AKeeperBench::CanPack(*Player))
+		{
+			Tasks.Add({ TEXT("Low on flares? Pack more at the workbench in the shed") });
+		}
+		else if (Generator->IsPowering() && State->GetClock().PhaseRemaining() > 20.f)
 		{
 			Tasks.Add({ TEXT("Done early? Rest by the radio in the shed") });
 		}

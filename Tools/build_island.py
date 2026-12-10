@@ -130,6 +130,8 @@ def gameplay(level):
                 shape.height(*LIGHTHOUSE) + 165, yaw=FUSE_ANGLE)
     # The harbour's set stands on a crate in the shed; see dressing().
     level.spawn("KeeperRadio", "Radio", 400, -775, shape.height(400, -775) + 48)
+    # The workbench is part of the shed's mesh; this makes its top usable.
+    level.spawn("KeeperBench", "Workbench", SHED[0] - 190, SHED[1] + 36, shape.height(*SHED) - shape.SHED_SINK + 96)
     for index, (x, y) in enumerate(LAMPS):
         level.spawn("KeeperLamp", "FireBarrel%d" % (index + 1), x, y, shape.height(x, y) - 3)
     for index, (x, y) in enumerate(KEGS):
