@@ -64,6 +64,8 @@ private:
 	void MoveTitleCamera(float DeltaSeconds);
 	/** Leaves the keeper's eyes to watch what became of the ship. */
 	void FilmEnding(float DeltaSeconds);
+	/** Switching to another window pauses the run. */
+	void OnFocusChanged(const bool bFocused);
 	void UpdateTasks();
 	/** The two gradients the interface is shaded with. */
 	void MakeShading();
@@ -90,6 +92,7 @@ private:
 	TWeakObjectPtr<AKeeperGenerator> Generator;
 	TArray<TWeakObjectPtr<AKeeperLamp>> Lamps;
 	TArray<FKeeperTask> Tasks;
+	FDelegateHandle FocusHandle;
 	float Fade = 1.f;
 	float EndingAge = 0.f;
 	float TitleAngle = 196.f;

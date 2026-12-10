@@ -8,6 +8,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
 #include "GameFramework/Character.h"
@@ -15,6 +16,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Player/KeeperCharacter.h"
@@ -67,6 +69,11 @@ void AKeeperHUD::BeginPlay()
 	}
 
 	MakeShading();
+	// Scripted runs play on while their window is in the background.
+	if (FSlateApplication::IsInitialized() && !FApp::IsUnattended())
+	{
+		FocusHandle = FSlateApplication::Get().OnApplicationActivationStateChanged().AddUObject(this, &AKeeperHUD::OnFocusChanged);
+	}
 	if (GEngine && GEngine->GameViewport)
 	{
 		Overlay = Scaled(SNew(SKeeperHud, this));
@@ -91,8 +98,21 @@ void AKeeperHUD::BeginPlay()
 	}
 }
 
+void AKeeperHUD::OnFocusChanged(const bool bFocused)
+{
+	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+	if (!bFocused && State && State->IsPlaying())
+	{
+		OpenPauseMenu();
+	}
+}
+
 void AKeeperHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (FocusHandle.IsValid() && FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().OnApplicationActivationStateChanged().Remove(FocusHandle);
+	}
 	CloseMenu();
 	if (Overlay && GEngine && GEngine->GameViewport)
 	{
