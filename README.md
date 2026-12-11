@@ -68,9 +68,10 @@ There are three difficulties: *Calm*, *Keeper* (the default) and *Storm*, which 
 |---|---|
 | Models | The island, sea, lighthouse, shed, floodlight mast, breaker box, the steamer *Marigold* and rain. Built in Blender by the scripts in `Tools/blender/`, which also pose the keeper's hands, add the glove detail and make the oilskin sleeves. |
 | The drowned | The creature: a dead sailor with a bare skull, showing ribs, torn coat, rope, weed and barnacles, plus its skeleton and idle, walk and attack animations. |
+| The one that does not burn | The same body drawn out a third taller, with pale eyes and a black, water-logged hide material of its own (`Tools/materials.py`). |
 | Fire, smoke and explosions | Simulated as real gas flows in Blender and rendered into animation sheets by `Tools/blender/build_vfx.py`. The sparks, debris, scorch marks and the particle code that plays them are the game's own. |
 | Sky, light and water | The night sky with its stars and moon, the lighthouse beams as lit cones of mist, the sea with its surf, and the ground with its worn paths and rain puddles. |
-| Sounds | All 40: weather, sea, thunder, footsteps, generator, fire, heartbeat, foghorn, the flare pistol, explosions, the creatures' voices and the rest. Synthesized by `Tools/make_sounds.py`, with no recordings or sample libraries. |
+| Sounds | All 42: weather, sea, thunder, footsteps, generator, fire, heartbeat, foghorn, the flare pistol, explosions, the creatures' voices and the rest. Synthesized by `Tools/make_sounds.py`, with no recordings or sample libraries. |
 | Everything else | The C++ code, menus and HUD, materials, the layout of the map, the story and all text, and the icon and splash screen (taken from a frame of the game). |
 
 ### Taken from elsewhere

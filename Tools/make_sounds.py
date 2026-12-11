@@ -608,6 +608,36 @@ def stomp(r):
     return out
 
 
+# --- the one that does not burn ----------------------------------------------
+
+def stalker_loop(r):  # heard behind you: waterlogged joints creaking, and water running off it
+    n = samples(4)
+    out = np.zeros(n)
+    for at, length, start, end, level in ((0.15, 0.9, 14, 34, 1.0), (1.55, 0.6, 38, 18, 0.7), (2.5, 1.1, 11, 29, 0.9)):
+        m = samples(length)
+        creak = formants(croak(r, curve(m, (0, start), (length, end)), 0.12), (620, 14, 1), (1480, 18, 0.8), (2900, 20, 0.35))
+        swell = curve(m, (0, 0), (0.25 * length, 1), (0.8 * length, 0.7), (length, 0))
+        place(out, creak * swell, at, level, wrap=True)
+    hollow = formants(noise(r, n, 90, 900, tilt=0.5), (170, 5, 1), (430, 7, 0.5), circular=True)
+    out += 0.45 * hollow * (0.25 + 0.75 * wander(r, n, 1.5) ** 2)
+    out += 0.05 * noise(r, n, 2500, 8000) * wander(r, n, 5) ** 2
+    for _ in range(46):  # drips
+        place(out, bubble(r.uniform(500, 1900), r.uniform(0.004, 0.012)), r.uniform(0, 4), r.uniform(0.08, 0.4), wrap=True)
+    return np.tanh(1.5 * norm(out))
+
+
+def stalker_step(r):  # something heavy and sodden set down, then dragged on
+    out = np.zeros(samples(0.7))
+    place(out, thump(52, 0.08), 0.005, 0.9)
+    place(out, burst(r, 0.05, 150, 2200, 0.006), 0.012, 0.7)
+    for _ in range(26):
+        place(out, bubble(r.uniform(250, 1200), r.uniform(0.004, 0.015)), 0.02 + r.exponential(0.07), r.uniform(0.05, 0.3))
+    m = samples(0.42)
+    drag = noise(r, m, 500, 3500, tilt=0.4) * wander(r, m, 28) * curve(m, (0, 0), (0.12, 1), (0.42, 0))
+    place(out, drag, 0.2, 0.45)
+    return out
+
+
 SOUNDS = {  # name: (maker, peak in dBFS)
     "amb_wind": (amb_wind, -10),
     "amb_sea": (amb_sea, -9),
@@ -650,6 +680,8 @@ SOUNDS = {  # name: (maker, peak in dBFS)
     "screech": (screech, -3),
     "roar": (roar, -2),
     "stomp": (stomp, -3),
+    "stalker_loop": (stalker_loop, -6),
+    "stalker_step": (stalker_step, -3),
 }
 
 

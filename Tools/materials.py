@@ -492,6 +492,33 @@ return lerp(lerp(Skin, 0.62, Part.r), 0.55, saturate(Part.g + Part.b));
     return g.finish()
 
 
+def soaked(folder, textures):
+    """The one that does not burn: the drowned's own body, black and running with water.
+
+    It takes no heat and never comes apart, so there is nothing here to drive.
+    """
+    g = Graph(folder, "M_Soaked", used_with_skeletal_mesh=True, two_sided=True)
+    uv = g.node(unreal.MaterialExpressionTextureCoordinate, u_tiling=3.0, v_tiling=3.0)
+    blotch = g.sample(textures("mossy_rock", "Diffuse"), "Diffuse", uv)
+    bumps = g.sample(textures("mossy_rock", "nor_dx"), "nor_dx", uv)
+    part = g.node(unreal.MaterialExpressionVertexColor)
+    g.to(g.custom("""
+float L = dot(C, float3(0.3, 0.6, 0.1));
+float3 Flesh = float3(0.0042, 0.0054, 0.0068) * (0.35 + L * 6.0) * (1 - Part.r * 0.5);
+float3 Weed = float3(0.0022, 0.0052, 0.0018) * (0.4 + L * 6.0);
+float3 Bone = float3(0.013, 0.014, 0.015) * (0.6 + L * 2.0);
+return lerp(lerp(Flesh, Weed, Part.g), Bone, Part.b);
+""", 3, C=(blotch, "RGB"), Part=(part, "")), P.MP_BASE_COLOR)
+    # Water runs off it in streaks, so the torch finds broken glints on a black shape.
+    g.to(g.custom(NOISE + """
+float Run = N.n(UV * float2(23.0, 5.0)) * 0.65 + N.n(UV * 61.0) * 0.35;
+return lerp(0.22, 0.72, saturate(Run * 2.2 - 0.6)) + Part.r * 0.12;
+""", 1, UV=uv, Part=(part, "")), P.MP_ROUGHNESS)
+    g.to(g.custom("return normalize(float3(Map.xy * 1.1, Map.z));", 3, Map=(bumps, "RGB")), P.MP_NORMAL)
+    g.to(g.constant(0.2), P.MP_SPECULAR)
+    return g.finish()
+
+
 def worn(folder, name, color, roughness, grain_cm, bump):
     """Cloth or leather: a flat colour broken up by noise, with a fine grain in the surface."""
     g = Graph(folder, name, two_sided=True)
@@ -623,4 +650,5 @@ def build(folder, texture_folder, shape):
         "FlareGun": mapped(folder, "M_FlareGun", textures, "flare_gun"),
         # Not slots of any model: the game puts these on at run time.
         "Hide": hide(folder, textures),
+        "Soaked": soaked(folder, textures),
     }
