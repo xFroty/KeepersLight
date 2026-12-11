@@ -210,7 +210,7 @@ Near = max(Near, (-Cb - sqrt(Disc)) / Ca);
 Far = min(min(Far, (-Cb + sqrt(Disc)) / Ca), Behind);
 if (Far <= Near) return float4(0, 0, 0, 0);
 
-int Count = (int)clamp(ceil((Far - Near) / (Height / 24.0)), 20.0, 64.0);
+int Count = (int)clamp(ceil((Far - Near) / (Height / 13.0)), 12.0, 32.0);
 float Step = (Far - Near) / Count;
 float3 Seed = frac(Phase * float3(7.31, 3.77, 5.13));
 float Eddy = min(Radius * 2.2 + Height * 0.25, Height * 0.95 + 15.0);
@@ -219,7 +219,7 @@ float Lod = max(log2(max(Step * 64.0 / Tile, 1.0)) - 1.6, 0.0);
 
 // A spiral of flames covers the burning ground, tall in the middle and low round the edge, as many
 // as it takes to fill it. Each is a flat picture of the simulation turned to face the camera.
-int Tongues = (int)clamp(floor(2.0 + Radius / 14.0), 2.0, 10.0);
+int Tongues = (int)clamp(floor(2.0 + Radius / 14.0), 2.0, 7.0);
 float2 Flat = normalize(-O.xy + float2(1e-3, 0));
 float2 Right = float2(-Flat.y, Flat.x);
 float Dist = max(length(O), 60.0);
@@ -245,7 +245,7 @@ float Blur = clamp(log2(256.0 / max(Pixels, 1.0)), 0.0, 3.0);
 
 float3 Sum = 0;
 float Through = 1;
-[loop] for (int i = 0; i < Count && Through > 0.03; i++) {
+[loop] for (int i = 0; i < Count && Through > 0.06; i++) {
     float3 X = O + D * (Near + (i + Jitter) * Step);
     float Edge = smoothstep(Wall, Wall * 0.72, max(abs(X.x), abs(X.y))) * smoothstep(Lid, Lid * 0.9, X.z)
         * saturate((X.z + 6.0) / 10.0);
@@ -323,7 +323,7 @@ float Rise = Time * 105.0 * Scale / Eddy;
 float Tile = Eddy * 0.62;
 float Wide = 8.0 * Scale;
 
-int Count = (int)clamp(ceil((Far - Near) / (4.0 * Scale)), 16.0, 56.0);
+int Count = (int)clamp(ceil((Far - Near) / (4.8 * Scale)), 14.0, 44.0);
 float Step = (Far - Near) / Count;
 float Lod = max(log2(max(Step * 64.0 / Tile, 1.0)) - 1.6, 0.0);
 float3 Seed = frac(Phase * float3(7.31, 3.77, 5.13));
