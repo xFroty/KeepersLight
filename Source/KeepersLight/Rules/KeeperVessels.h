@@ -111,8 +111,9 @@ namespace KeeperVesselRules
 		{
 			Bag.Swap(Index, Luck.RandRange(0, Index));
 		}
-		// Never near the end of a night: the keeper must have time to answer.
-		const float Times[Nights][2] = { { 0.28f, 0.f }, { 0.10f, 0.52f }, { 0.12f, 0.55f } };
+		// Never near the end of a night: the keeper must have time to answer. The
+		// first night's comes early, so it is learnt before the tide goes out.
+		const float Times[Nights][2] = { { 0.14f, 0.f }, { 0.10f, 0.52f }, { 0.12f, 0.55f } };
 		TArray<TArray<FKeeperCall>> Run;
 		int32 Dealt = 0;
 		for (int32 Night = 0; Night < Nights; ++Night)

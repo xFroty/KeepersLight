@@ -65,7 +65,10 @@ void AKeeperVesselWatch::Tick(float DeltaSeconds)
 	}
 
 	const TArray<FKeeperCall>& Calls = Plan[FMath::Clamp(Night - 1, 0, Plan.Num() - 1)];
-	if (Mode->bVessels && Calls.IsValidIndex(Sent) && State->GetClock().PhaseAlpha() >= Calls[Sent].At)
+	const float Alpha = State->GetClock().PhaseAlpha();
+	// It waits a little for whoever is talking, so neither line is lost under the other.
+	if (Mode->bVessels && Calls.IsValidIndex(Sent) && Alpha >= Calls[Sent].At
+		&& (State->GetSpeechLeft() <= 0.f || Alpha >= Calls[Sent].At + 0.06f))
 	{
 		Launch(Calls[Sent++].bReal);
 	}
