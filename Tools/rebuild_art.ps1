@@ -61,3 +61,5 @@ Invoke-EditorScript "import_art" "KEEPER_ART_IMPORTED"
 Invoke-EditorScript "import_vessels" "KEEPER_VESSELS_IMPORTED"
 Invoke-EditorScript "build_effects" "KEEPER_EFFECTS_BUILT"
 Invoke-EditorScript "build_island" "KEEPER_ISLAND_BUILT"
+# The wreck's materials stand on M_PBR and the weather above, so she is made again too.
+& (Join-Path $PSScriptRoot "build_wreck.ps1") -Engine $Engine -Blender $Blender
