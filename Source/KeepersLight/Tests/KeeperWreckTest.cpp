@@ -225,7 +225,7 @@ void UKeeperWreckTest::Add(float Delay, TFunction<void()> Run, TFunction<bool()>
 	Steps.Add({ Delay, MoveTemp(Run), MoveTemp(Until), MoveTemp(Drive) });
 }
 
-void UKeeperWreckTest::Picture(const TCHAR* Name, const FVector& Eye, const FVector& Target, float Settle)
+void UKeeperWreckTest::Picture(const TCHAR* Name, const FVector& Eye, const FVector& Target, float Wait)
 {
 	Add(0.3f, [this, Eye, Target]
 	{
@@ -233,7 +233,7 @@ void UKeeperWreckTest::Picture(const TCHAR* Name, const FVector& Eye, const FVec
 		Player()->SetActorLocation(Eye - FVector(0.f, 0.f, KeeperMetrics::EyeHeight));
 		LookAt(Target);
 	});
-	Add(Settle, [this, Name] { Shot(Name); });
+	Add(Wait, [this, Name] { Shot(Name); });
 }
 
 void UKeeperWreckTest::Shot(const TCHAR* Name)

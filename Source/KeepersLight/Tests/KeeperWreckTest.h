@@ -37,7 +37,7 @@ private:
 	void Plan();
 	void Add(float Delay, TFunction<void()> Run, TFunction<bool()> Until = nullptr, TFunction<void()> Drive = nullptr);
 	/** Hangs the keeper's eyes at a point, looking at another, and takes the picture after a while. */
-	void Picture(const TCHAR* Name, const FVector& Eye, const FVector& Target, float Settle = 2.5f);
+	void Picture(const TCHAR* Name, const FVector& Eye, const FVector& Target, float Wait = 2.5f);
 	void Shot(const TCHAR* Name);
 	/** Walks to a spot on the keeper's own feet, then says whether it got there. */
 	void WalkTo(const FVector& Spot, const TCHAR* What);
