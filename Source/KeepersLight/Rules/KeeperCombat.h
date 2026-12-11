@@ -10,8 +10,8 @@ namespace KeeperCombatRules
 	constexpr float BeamRange = 1600.f;
 	/** How wide of the mark the beam still burns, in degrees. */
 	constexpr float BeamSpread = 3.5f;
-	/** The held beam eats the cell this many times faster than the plain torch. */
-	constexpr float BeamDrain = 3.f;
+	/** The held beam eats the cell this many times faster than the plain torch: half a minute from full. */
+	constexpr float BeamDrain = 8.f;
 	/** A flare that strikes; enough for any of the common ones. */
 	constexpr float FlareDamage = 150.f;
 	/** Per second, standing over a flare on the ground. */

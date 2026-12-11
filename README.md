@@ -33,7 +33,7 @@ The program is not code-signed, so Windows may warn that its publisher is unknow
 
 | Weapon | What it does |
 |---|---|
-| Torch | Drives them off. Hold the right mouse button to draw it into a narrow beam that burns them, at three times the drain |
+| Torch | Drives them off. Hold the right mouse button to draw it into a narrow beam that burns them, at eight times the drain: a full cell is about four minutes of torch or half a minute of beam |
 | Flare pistol | One flare destroys a common one, and leaves a circle of light where it lands |
 | Fire barrels | A burning barrel burns whatever steps in. Shoot a flare into one and it goes up all at once, lit or not |
 | Kegs of lamp spirit | The red barrels with the warning sign. A flare sets one off: stand well back |

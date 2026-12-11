@@ -38,7 +38,8 @@ namespace
 	constexpr float InteractReach = 320.f;
 	/** How long a half-done repair waits to be picked up again. */
 	constexpr float ResumeSeconds = 10.f;
-	constexpr float BatterySeconds = 75.f;
+	/** The plain torch, from full. The held beam eats it several times as fast. */
+	constexpr float BatterySeconds = 240.f;
 	constexpr float DayRechargeSeconds = 25.f;
 	/** Battery gained per second beside the running generator. */
 	constexpr float ChargeAtGenerator = 2.f;
@@ -576,7 +577,7 @@ void AKeeperCharacter::UpdateBattery(float DeltaSeconds)
 		const float Drain = (IsFocusing() ? KeeperCombatRules::BeamDrain : 1.f) * Cells;
 		Battery = FMath::Max(0.f, Battery - Drain * DeltaSeconds * 100.f / BatterySeconds);
 		// The beam stutters when the cell is nearly flat.
-		const bool bStutter = Battery < 15.f && FMath::PerlinNoise1D(GetWorld()->GetTimeSeconds() * 14.f) > 0.25f;
+		const bool bStutter = Battery < 10.f && FMath::PerlinNoise1D(GetWorld()->GetTimeSeconds() * 14.f) > 0.25f;
 		Flashlight->SetIntensity((bStutter ? 0.25f : 1.f) * FMath::Lerp(TorchCandelas, BeamCandelas, Focus));
 		if (Battery <= 0.f)
 		{
