@@ -15,6 +15,8 @@ enum class EKeeperBreed : uint8;
  * every size, a blast, the burning pool and a flare, each at several moments.
  * -KeeperTourFilm films them instead, a picture every frame, to judge how they
  * move; run it with -benchmark -fps=30 so a frame is a thirtieth of a second.
+ * -KeeperTourReel films a short night reel the same way, with the camera moving
+ * through each shot, for a clip to show the game.
  */
 UCLASS()
 class UKeeperTour : public UTickableWorldSubsystem
@@ -40,12 +42,18 @@ private:
 		float Linger = 0.f;
 		/** More than none: this many pictures, one each frame. */
 		int32 Frames = 0;
+		/** Where the camera is by the last picture, when it moves while it is filmed. */
+		FVector EyeEnd = FVector::ZeroVector;
+		FVector TargetEnd = FVector::ZeroVector;
+		bool bMoves = false;
 	};
 
 	void Plan();
 	void PlanFire();
 	void PlanFilm();
+	void PlanReel();
 	void MoveTo(const FStop& Stop);
+	void Place(const FVector& Eye, const FVector& Target);
 	/** A drowned stood still on the ground for its picture. */
 	AKeeperCreature* Pose(EKeeperBreed Breed, const FVector& Ground, float Yaw);
 	void ClearShore();

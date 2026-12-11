@@ -57,7 +57,11 @@ void UKeeperTour::Tick(float DeltaSeconds)
 		Player->DisableInput(Cast<APlayerController>(Player->GetController()));
 		Player->GetCharacterMovement()->DisableMovement();
 		Player->SetActorEnableCollision(false);
-		if (FParse::Param(FCommandLine::Get(), TEXT("KeeperTourFilm")))
+		if (FParse::Param(FCommandLine::Get(), TEXT("KeeperTourReel")))
+		{
+			PlanReel();
+		}
+		else if (FParse::Param(FCommandLine::Get(), TEXT("KeeperTourFilm")))
 		{
 			PlanFilm();
 		}
@@ -114,6 +118,12 @@ void UKeeperTour::Tick(float DeltaSeconds)
 	if (bArrived && Waited >= Settle + Stops[Next].Linger)
 	{
 		const bool bFilm = Stops[Next].Frames > 0;
+		if (bFilm && Stops[Next].bMoves)
+		{
+			// Eased at both ends, so a shot starts and stops without a jolt.
+			const float Along = FMath::SmoothStep(0.f, 1.f, static_cast<float>(Filmed) / FMath::Max(1, Stops[Next].Frames - 1));
+			Place(FMath::Lerp(Stops[Next].Eye, Stops[Next].EyeEnd, Along), FMath::Lerp(Stops[Next].Target, Stops[Next].TargetEnd, Along));
+		}
 		const FString File = FPaths::ProjectSavedDir() / TEXT("Tour")
 			/ (bFilm ? FString::Printf(TEXT("%s_%03d.png"), *Stops[Next].Name, Filmed) : Stops[Next].Name + TEXT(".png"));
 		FScreenshotRequest::RequestScreenshot(File, Stops[Next].bInterface, false);
@@ -135,9 +145,14 @@ void UKeeperTour::Tick(float DeltaSeconds)
 
 void UKeeperTour::MoveTo(const FStop& Stop)
 {
+	Place(Stop.Eye, Stop.Target);
+}
+
+void UKeeperTour::Place(const FVector& Eye, const FVector& Target)
+{
 	AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
-	Player->SetActorLocation(Stop.Eye - FVector(0.f, 0.f, KeeperMetrics::EyeHeight));
-	Player->GetController()->SetControlRotation((Stop.Target - Stop.Eye).Rotation());
+	Player->SetActorLocation(Eye - FVector(0.f, 0.f, KeeperMetrics::EyeHeight));
+	Player->GetController()->SetControlRotation((Target - Eye).Rotation());
 }
 
 void UKeeperTour::Plan()
@@ -386,6 +401,123 @@ void UKeeperTour::PlanFilm()
 
 	const FVector Spot = Ground(-1750.f, -1000.f);
 	Add(TEXT("flare"), Spot + FVector(-260.f, 0.f, 120.f), Spot + Up(50.f), 3.f, 45, [this, Spot]
+	{
+		GetWorld()->SpawnActor<AKeeperFlare>(Spot + FVector(0.f, 0.f, 25.f), FRotator::ZeroRotator);
+	});
+}
+
+void UKeeperTour::PlanReel()
+{
+	// Each shot is held for Wait seconds after it is set up, then filmed while the camera moves.
+	const auto Shot = [this](const TCHAR* Name, const FVector& Eye, const FVector& Target, const FVector& EyeEnd,
+		const FVector& TargetEnd, float Seconds, float Wait, TFunction<void()> Prepare)
+	{
+		FStop Stop{ Name, Eye, Target, MoveTemp(Prepare), false, Wait - Settle, FMath::RoundToInt(Seconds * 30.f) };
+		Stop.EyeEnd = EyeEnd;
+		Stop.TargetEnd = TargetEnd;
+		Stop.bMoves = true;
+		Stops.Add(MoveTemp(Stop));
+	};
+	const auto Ground = [this](float X, float Y)
+	{
+		FHitResult Hit;
+		const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, FVector(X, Y, 2000.f), FVector(X, Y, -500.f),
+			FCollisionObjectQueryParams(ECC_WorldStatic));
+		return FVector(X, Y, bHit ? Hit.Location.Z : 100.f);
+	};
+	const auto Up = [](float Z) { return FVector(0.f, 0.f, Z); };
+
+	FVector Barrel(-900.f, 900.f, 100.f);
+	float Nearest = MAX_flt;
+	for (TActorIterator<AKeeperLamp> It(GetWorld()); It; ++It)
+	{
+		const float Distance = FVector::Dist2D(It->GetActorLocation(), FVector(-900.f, 900.f, 0.f));
+		if (Distance < Nearest)
+		{
+			Nearest = Distance;
+			Barrel = It->GetActorLocation();
+		}
+	}
+	const FVector Off = FVector(-0.79f, -0.62f, 0.f);
+
+	// The island at night with the tower lit and the barrels burning, from high up.
+	Shot(TEXT("r01_aerial"), FVector(-5200.f, -3800.f, 2600.f), FVector(200.f, 0.f, 300.f),
+		FVector(-3600.f, -2700.f, 1750.f), FVector(300.f, 0.f, 650.f), 4.5f, 6.f, [this]
+	{
+		AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>();
+		Mode->bStormDamage = false;
+		Mode->bWaves = false;
+		Mode->bStalker = false;
+		Mode->bVessels = false;
+		GetWorld()->GetGameState<AKeeperGameState>()->SkipPhase();
+		AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
+		Player->AddResource(EKeeperResource::Scrap, 3);
+		Player->AddResource(EKeeperResource::Fuel, 3);
+		Player->AddResource(EKeeperResource::Wood, 18);
+		for (TActorIterator<AKeeperGenerator> It(GetWorld()); It; ++It)
+		{
+			It->Interact(*Player);
+			It->Interact(*Player);
+			It->Interact(*Player);
+		}
+		for (TActorIterator<AKeeperLamp> It(GetWorld()); It; ++It)
+		{
+			It->Interact(*Player);
+			It->Interact(*Player);
+			It->Interact(*Player);
+		}
+		ClearShore();
+		// No hands, torch or markers in the picture: the camera is not the keeper's eyes here.
+		Player->SetActorHiddenInGame(true);
+		if (AHUD* Hud = GetWorld()->GetFirstPlayerController()->GetHUD())
+		{
+			Hud->bShowHUD = false;
+		}
+	});
+	// The lamp's beam from the foot of the tower.
+	Shot(TEXT("r02_beam"), FVector(-1500.f, 900.f, 250.f), FVector(900.f, 0.f, 1500.f),
+		FVector(-1150.f, 520.f, 250.f), FVector(900.f, 0.f, 1750.f), 3.5f, 0.3f, nullptr);
+	Shot(TEXT("r03_barrel"), Barrel + Off * 300.f + Up(165.f), Barrel + Up(150.f),
+		Barrel + Off * 200.f + Up(150.f), Barrel + Up(175.f), 3.5f, 0.3f, nullptr);
+
+	// Something that does not fear the light, walking out of the dark, burning.
+	const FVector Stage = Ground(-2270.f, -1200.f);
+	const FVector Watch = Stage + FVector(-420.f, 150.f, 170.f);
+	Shot(TEXT("r04_brute"), Watch, Stage + FVector(100.f, 0.f, 130.f),
+		Watch + FVector(-400.f, 60.f, 0.f), Stage + FVector(-120.f, 0.f, 140.f), 4.f, 0.5f, [this, Ground]
+	{
+		ClearShore();
+		if (AKeeperCreature* Brute = Pose(EKeeperBreed::Brute, Ground(-1950.f, -1200.f), 180.f))
+		{
+			Brute->Burn(Brute->GetVitality() * 0.4f, false);
+			Alight.Add(Brute);
+			Brute->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		}
+	});
+
+	// A keg going up: a moment of waiting, then the blast and the fire that stays.
+	for (TActorIterator<AKeeperKeg> It(GetWorld()); It; ++It)
+	{
+		const FVector Keg = It->GetActorLocation();
+		const FVector Back = (-Keg).GetSafeNormal2D();
+		TWeakObjectPtr<AKeeperKeg> Which = *It;
+		Shot(TEXT("r05_keg"), Keg + Back * 1150.f + Up(175.f), Keg + Up(220.f),
+			Keg + Back * 1050.f + Up(185.f), Keg + Up(230.f), 1.2f, 0.4f, [this] { ClearShore(); });
+		Shot(TEXT("r06_blast"), Keg + Back * 1050.f + Up(185.f), Keg + Up(230.f),
+			Keg + Back * 800.f + Up(260.f), Keg + Up(340.f), 5.f, 0.12f, [Which]
+		{
+			if (Which.IsValid())
+			{
+				Which->Light();
+			}
+		});
+		break;
+	}
+
+	// A flare going off on the shore.
+	const FVector Spot = Ground(-1750.f, -1000.f);
+	Shot(TEXT("r07_flare"), Spot + FVector(-260.f, 0.f, 120.f), Spot + Up(50.f),
+		Spot + FVector(-190.f, 70.f, 140.f), Spot + Up(120.f), 3.2f, 0.4f, [this, Spot]
 	{
 		GetWorld()->SpawnActor<AKeeperFlare>(Spot + FVector(0.f, 0.f, 25.f), FRotator::ZeroRotator);
 	});
