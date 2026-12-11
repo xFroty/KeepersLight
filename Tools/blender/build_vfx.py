@@ -1,8 +1,9 @@
-"""Simulates and renders the game's explosion as a flipbook texture.
+"""Simulates and renders the game's fire and explosion as flipbook textures.
 
-    blender --background --python Tools/blender/build_vfx.py -- <output folder>
+    blender --background --python Tools/blender/build_vfx.py -- <output folder> [explosion] [fire]
 
-The other fires and the smoke are not pictures: the game computes them (Tools/build_effects.py).
+The fire is played back by the flame shader (Tools/build_effects.py), which reads it as a volume.
+The smoke is not a picture: the game computes it.
 
 Mantaflow does the fluid simulation, Cycles renders it twice: once for the glow of the flames
 (dimmed by the smoke in front of it) and once for how light falls on the smoke. The two are
@@ -26,6 +27,7 @@ from mathutils import Vector
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUT = os.path.abspath(ARGS[0])
+WANTED = ARGS[1:] or ["explosion", "fire"]
 # KEEPER_VFX_DRAFT=1 makes a quick low-resolution pass for tuning.
 DRAFT = bool(os.environ.get("KEEPER_VFX_DRAFT"))
 os.makedirs(OUT, exist_ok=True)
@@ -364,7 +366,51 @@ def explosion():
     preview(os.path.join(OUT, "preview_explosion.png"), atlas)
 
 
-started = time.time()
-explosion()
-shutil.rmtree(os.path.join(OUT, "cache_explosion"), ignore_errors=True)
-print("VFX DONE in %.0f s" % (time.time() - started))
+def fire():
+    scene = reset()
+    count, lead, blend = 64, 40, 20
+    length = lead + count + 1
+    # Several small mouths rather than one disc, so the base breaks into tongues.
+    spread = random.Random(11)
+    flows = []
+    for i in range(9):
+        turn, out = i * 2.4, 0.19 * math.sqrt(i)
+        size = spread.uniform(0.1, 0.19)
+        flows.append(emitter((math.cos(turn) * out, math.sin(turn) * out, 0.32 + spread.uniform(-0.04, 0.08)),
+                             (size, size, size * 0.6), fuel=spread.uniform(0.8, 1.5), heat=2.0,
+                             velocity=0.5, jitter=1.1, noise_size=0.16))
+    domain = simulate(
+        "fire", (2.6, 2.6, 4.4), 80 if DRAFT else 160, length, flows,
+        dict(alpha=0.02, beta=2.2, vorticity=0.3, flame_vorticity=1.2, burning_rate=0.5,
+             flame_smoke=0.2, flame_max_temp=2.6, flame_ignition=1.2, use_dissolve_smoke=True,
+             dissolve_speed=12, time_scale=0.9),
+        noise=0 if DRAFT else 2)
+    camera(scene, (0, 0, 1.45), 2.5, 128 if DRAFT else 256)
+    picked = list(range(lead - blend + 1, lead + count + 1))
+    heats, lights, alphas = shoot(domain, picked, "fire", 7.0, 4.0, 3.0, (-0.5, 0.6, -0.65))
+    # Soften the mouths themselves away; what shows is the flame rising off them.
+    size = heats[0].shape[0]
+    foot = np.clip((1.0 - np.linspace(0, 1, size)) / 0.2, 0, 1)[:, None] ** 1.5
+    heats = [h * foot for h in heats]
+    alphas = [a * foot for a in alphas]
+
+    def loop(frames):
+        # The last frames cross-fade into the ones that led up to the first, so it repeats unseen.
+        body = [frame.copy() for frame in frames[blend:blend + count]]
+        for i in range(blend):
+            t = (i + 1) / (blend + 1)
+            at = count - blend + i
+            body[at] = body[at] * (1 - t) + frames[i] * t
+        return body
+
+    atlas = pack(loop(heats), loop(lights), loop(alphas), 8)
+    save_png(os.path.join(OUT, "vfx_fire.png"), atlas)
+    preview(os.path.join(OUT, "preview_fire.png"), atlas)
+
+
+for wanted in WANTED:
+    started = time.time()
+    {"explosion": explosion, "fire": fire}[wanted]()
+    shutil.rmtree(os.path.join(OUT, "cache_" + wanted), ignore_errors=True)
+    print("VFX %s done in %.0f s" % (wanted, time.time() - started))
+print("VFX DONE")

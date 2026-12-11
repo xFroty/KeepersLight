@@ -1,4 +1,4 @@
-"""Imports the explosion flipbook and the 3D noise and builds the effect materials.
+"""Imports the explosion and fire flipbooks and the 3D noise and builds the effect materials.
 
 Run it through Tools/rebuild_art.ps1 (-Only effects rebuilds just these). Everything lands in
 /Game/KeepersLight/Art/Effects, which the script expects to find empty.
@@ -9,8 +9,9 @@ instances (the fire round a body is the exception: it is told where the bones ar
     12-15 shape of a volume   16-19 where it stands
 
 Sparks, glows and the explosion are flat sprites. Fire and smoke are not: a plain box only says
-which pixels to shade, and for each of them the view ray is marched through a volume that is
-computed on the spot from a block of 3D noise (Tools/make_noise.py).
+which pixels to shade, and for each of them the view ray is marched through a volume. Smoke is
+computed on the spot from a block of 3D noise (Tools/make_noise.py); the flames of a fire on the
+ground are read from the simulated flipbook and broken up with the same noise.
 """
 import os
 import sys
@@ -184,14 +185,18 @@ float3 Safe = float3(abs(D.x) < 1e-5 ? 1e-5 : D.x, abs(D.y) < 1e-5 ? 1e-5 : D.y,
 """
 
 
-def flame(block):
-    """Fire standing on a round patch of ground: a barrel's mouth, spilled spirit, a flare."""
+def flame(block, atlas):
+    """Fire standing on a round patch of ground: a barrel's mouth, spilled spirit, a flare.
+
+    The motion is a real gas flow, simulated in Blender (Tools/blender/build_vfx.py) and played back
+    as a flipbook. A few of its flames stand on the burning ground, each facing the viewer and a
+    little out of step with the others; the shader reads them as a volume and shapes it with noise."""
     g = marched("M_Flame")
     code = """
 float Radius = Shape.x, Height = max(Shape.y, 1.0);
 float Wide = saturate((Radius - 35.0) / 90.0);
-float Wall = Radius * 1.25 + Height * 0.45;
-float Lid = Height * (1.85 + 0.5 * Wide);
+float Wall = Radius * 1.25 + Height * 0.62;
+float Lid = Height * 1.7;
 float3 O = Camera - Shape2.xyz;
 
 float3 A = (float3(-Wall, -Wall, -8.0) - O) / Safe, B = (float3(Wall, Wall, Lid) - O) / Safe;
@@ -210,70 +215,85 @@ float Step = (Far - Near) / Count;
 float3 Seed = frac(Phase * float3(7.31, 3.77, 5.13));
 float Eddy = min(Radius * 2.2 + Height * 0.25, Height * 0.95 + 15.0);
 float Tile = Eddy * 0.52;
-// Hot gas leaves the fuel slowly and speeds up as it climbs, so all of the noise is carried
-// along a squeezed height: tight and calm at the foot, drawn out and quick at the tips.
-float Lift = max(Height * lerp(0.35, 1.1, Wide), 1.0);
-float Carry = Time * Height * 0.58;
-// And a fire breathes: a bulge leaves the fuel, climbs and pinches off, 1.5 / sqrt(width in
-// metres) times a second. A flare is a jet and does not.
-float Rate = 1.5 / sqrt(max(Radius * 2.0 + Height * 0.1, 10.0) / 100.0);
-float Breath = 1.0 - Recolour;
-// No fire keeps strict time: the breaths come a little early or late.
-float Stray = (Texture3DSampleLevel(Noise, NoiseSampler, float3(0.31, 0.57, Time * 0.16) + Seed * 0.8, 0).g - 0.5) * 1.1;
 float Lod = max(log2(max(Step * 64.0 / Tile, 1.0)) - 1.6, 0.0);
-float Sigma = 5.0 / (Radius * 1.2 + Height * 0.12) * (1.0 - 0.15 * Wide);
+
+// A spiral of flames covers the burning ground, tall in the middle and low round the edge, as many
+// as it takes to fill it. Each is a flat picture of the simulation turned to face the camera.
+int Tongues = (int)clamp(floor(2.0 + Radius / 14.0), 2.0, 10.0);
+float2 Flat = normalize(-O.xy + float2(1e-3, 0));
+float2 Right = float2(-Flat.y, Flat.x);
+float Dist = max(length(O), 60.0);
+float4 Tg[10];
+float Wu[10];
+[unroll] for (int k = 0; k < 10; k++) {
+    float H1 = frac(sin((k + 1.0 + Seed.x * 13.0) * 12.9898) * 43758.5453);
+    float H2 = frac(sin((k + 1.0 + Seed.y * 17.0) * 78.233) * 43758.5453);
+    float H3 = frac(sin((k + 1.0 + Seed.z * 19.0) * 39.346) * 43758.5453);
+    float Reach = Tongues > 1 ? sqrt((float)k / (Tongues - 1)) : 0.0;
+    float Turn = k * 2.399 + (H1 - 0.5);
+    // Over a barrel's mouth the flames huddle together; on open ground they spread out.
+    float Crowd = lerp(0.4, 1.0, Wide);
+    float2 Jig = float2(cos(6.2832 * H2), sin(6.2832 * H2)) * sqrt(H3) * (k == 0 ? 0.0 : Radius * 0.2 * Crowd);
+    float Size = k == 0 ? 1.1 : lerp(0.55, 1.15, H3) * (1.0 - 0.4 * Reach * (Tongues > 6 ? 1.0 : 0.0));
+    float Pic = Height * 1.45 * Size;
+    Tg[k] = float4(float2(cos(Turn), sin(Turn)) * Radius * Reach * Crowd + Jig, Pic, frac(Phase * 3.7 + k * 0.618 + H1 * 0.2));
+    // Its foot is 0.39 of the picture wide; a small fire is squeezed to stand about its own mouth.
+    Wu[k] = Pic * clamp(2.2 * Radius / (0.39 * Pic), 0.5, 1.0);
+}
+float Pixels = Height * 1.45 * 0.5 * View.ViewSizeAndInvSize.y * View.ViewToClip[1][1] / Dist;
+float Blur = clamp(log2(256.0 / max(Pixels, 1.0)), 0.0, 3.0);
 
 float3 Sum = 0;
 float Through = 1;
 [loop] for (int i = 0; i < Count && Through > 0.03; i++) {
     float3 X = O + D * (Near + (i + Jitter) * Step);
-    float Out = length(X.xy);
-    float Edge = smoothstep(1.9, 1.2, Out / (Radius + Height * 0.12))
-        * smoothstep(Wall, Wall * 0.72, max(abs(X.x), abs(X.y))) * smoothstep(Lid, Lid * 0.68, X.z)
+    float Edge = smoothstep(Wall, Wall * 0.72, max(abs(X.x), abs(X.y))) * smoothstep(Lid, Lid * 0.9, X.z)
         * saturate((X.z + 6.0) / 10.0);
     if (Edge <= 0.0) continue;
-    float Flow = 2.0 * Lift * sqrt(max(X.z, 0.0) / Lift + 0.55) - Carry;
-    // Turbulence pushes the flame about, hardly at all at the fuel and more the higher it has risen.
-    // Sideways far more than up and down, or the whole of it bobs like jelly.
-    float3 W = Texture3DSampleLevel(Noise, NoiseSampler, float3(X.xy * 0.7, Flow * 0.45) / Eddy + Seed, 0).rgb - 0.5;
-    float3 Q = X + W * (Radius * 0.5 + Height * 0.09) * (0.06 + 1.55 * saturate(X.z / Height)) * float3(1.9, 1.9, lerp(0.35, 1.1, Wide));
-    // Slow-changing columns of different heights, so that no two moments share an outline.
-    float2 Column = Texture3DSampleLevel(Noise, NoiseSampler, float3(lerp(X.xy, Q.xy, Wide) / (Height * 0.9), Time * 0.15) * 0.8 + Seed * 0.37, 0).rg;
-    float Local = max(Height * (1.0 + (Column.r - 0.55) * (0.35 + 2.2 * Wide)), Height * 0.2);
-    float Up = Q.z / Local;
-    // The breath rides up with the gas, a little out of step from one side to the other.
-    float Pulse = sin(6.2832 * (Flow * Rate / (Height * 0.58) + Stray + (Column.g - 0.5) * (0.9 + 3.0 * Wide))) * Breath;
-    float Rim = max(Radius * (1.1 - 0.55 * saturate(Up) - 0.25 * saturate(Up - 0.6) * (1.0 - Wide))
-        * (1.0 + 0.17 * Pulse * saturate(Up * 2.5)), 1.0);
-    float Core = clamp(1.0 - length(Q.xy) / Rim, -1.0, 0.75);
-    // Up high only the crests stay alight, so tongues break off and burn out as they go.
-    float Reach = Core * 0.75 - Up * Up * 0.62 + 0.12 + lerp(0.34, 0.2, Wide) * Pulse * saturate(Up * 1.7 - 0.25);
-    if (Reach < -1.25) continue;
-    float High = saturate(Up * 1.25 - 0.25);
-    float3 Qd = float3(Q.xy, (2.0 * Lift * sqrt(max(Q.z, 0.0) / Lift + 0.55) - Carry) * 0.45) / Tile;
-    float4 N = Texture3DSampleLevel(Noise, NoiseSampler, Qd + Seed * 1.7 + float3(Time * 0.07, 0, 0), Lod + 1.2 * High);
-    float4 M = Texture3DSampleLevel(Noise, NoiseSampler, Qd * 2.13 + Seed * 3.1 - float3(0, Time * 0.05, Time * 0.1), Lod + 1.1 + High);
-    float Detail = N.r * 0.55 + (M.g - 0.5) * 0.28 * (1.0 - 0.7 * High) + 0.125 + N.a * 0.2;
+    float Tau = 0, Warm = 0;
+    [loop] for (int j = 0; j < Tongues; j++) {
+        float2 Rel = X.xy - Tg[j].xy;
+        float Pic = Tg[j].z, Broad = Wu[j];
+        float U = 0.5 + dot(Rel, Right) * ((j & 1) ? -1.0 : 1.0) / Broad;
+        float V = (X.z + 0.08 * Pic) / Pic;
+        float Deep = dot(Rel, Flat);
+        float Body = 1.0 - Deep * Deep / (Broad * Broad * 0.09);
+        if (U <= 0.0 || U >= 1.0 || V <= 0.0 || V >= 1.0 || Body <= 0.0) continue;
+        float Frame = frac(Time * 0.46875 + Tg[j].w) * 64.0;
+        float F0 = floor(Frame), F1 = fmod(F0 + 1.0, 64.0);
+        float2 T = float2(U, 1.0 - V);
+        float4 S = lerp(Texture2DSampleLevel(Fire, FireSampler, (T + float2(fmod(F0, 8.0), floor(F0 / 8.0))) / 8.0, Blur),
+                        Texture2DSampleLevel(Fire, FireSampler, (T + float2(fmod(F1, 8.0), floor(F1 / 8.0))) / 8.0, Blur), Frame - F0);
+        float Hot = saturate(S.r * S.r * 1.1);
+        float Weight = saturate(Hot * 1.3 + S.a * 0.25) * Body * 1.9 / Broad;
+        Tau += Weight;
+        Warm += Weight * Hot;
+    }
+    if (Tau < 0.0006) continue;
+    float Up = saturate(X.z / (Height * 1.2));
+    // The simulation gives the shape and the flow; noise carried up with it breaks the surface.
+    float3 Qd = float3(X.xy, X.z - Time * Height * 0.75) / Tile + Seed * 1.7;
+    float4 N = Texture3DSampleLevel(Noise, NoiseSampler, Qd, Lod + 1.0 * Up);
+    float Grain = N.r * 0.55 + 0.125 + N.a * 0.2;
     // Spilled spirit burns in patches, with bare ground between.
-    float Patch = Wide > 0.0 ? Texture3DSampleLevel(Noise, NoiseSampler, float3(Q.xy / (Height * 1.5), Time * 0.06) + Seed * 0.61, 0).g : 0.62;
-    float F = Reach + (Detail - 0.52) * (lerp(2.05, 1.65, Wide) + 0.8 * saturate(Up)) + (Patch - 0.62) * 2.4 * Wide;
-    float Soft = max(0.3 + 0.55 * saturate(Up), Step / (Height * 0.12));
-    // A small fire comes out of a mouth: down low it must not bulge past it and hang in front of a barrel.
-    float Neck = Radius * 1.3 + max(X.z, 0.0) * 0.7;
-    float Density = smoothstep(0.0, Soft, F) * smoothstep(1.5, 0.6, Up) * Edge * max(saturate((Neck - Out) / (Radius * 0.35)), Wide);
-    if (Density <= 0.001) continue;
-    // Streaks of cooler gas ride up through the bright heart, or it would stand there like a lamp.
-    float Heat = saturate(lerp(F * 0.62 + 0.4 + (Detail - 0.56) * 0.95, F * 0.85 + 0.43, Wide) - Up * 0.4 - 0.15 * Wide);
+    float Patch = Wide > 0.0 ? Texture3DSampleLevel(Noise, NoiseSampler, float3(X.xy / (Height * 1.5), Time * 0.06) + Seed * 0.61, 0).g : 0.62;
+    // A small fire comes out of a mouth: down low it must not bulge past it and hang over the rim.
+    float Neck = Radius * 1.05 + max(X.z, 0.0) * 0.55;
+    float Mouth = max(saturate((Neck - length(X.xy)) / (Radius * 0.3)), Wide);
+    Tau *= saturate(1.0 + (Grain - 0.52) * 1.5 * (0.35 + 0.65 * Up) + (Patch - 0.62) * 2.2 * Wide) * Edge * Mouth;
+    float Heat = saturate(Warm / Tau + (Grain - 0.52) * 0.5);
     float3 Light = lerp(Ramp.c(Heat), Dye.rgb * Heat * 3.5 + Heat * Heat * Heat * 2.5, Recolour);
-    float Take = 1.0 - exp(-Density * Sigma * Step);
+    float Take = 1.0 - exp(-Tau * Step);
     Sum += Through * Take * Light;
     Through *= 1.0 - Take * 0.45;
 }
-return float4(Sum * Bright * (1.0 - 0.42 * Wide) * Fade, (1.0 - Through) * Fade * 0.8);
+return float4(Sum * Bright * (1.0 - 0.3 * Wide) * Fade, (1.0 - Through) * Fade * 0.8);
 """
     # Shape is the radius and the height; Shape2 the middle of the burning ground.
     return volume(g, code, block, Shape=four(g, data_colour(g, "Shape", 12, (20.0, 100.0, 0.0))),
                   Shape2=data_colour(g, "Base", 16, (0.0, 0.0, 0.0)),
+                  Fire=g.node(unreal.MaterialExpressionTextureObjectParameter, parameter_name="Fire", texture=atlas,
+                              sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),
                   Dye=data_colour(g, "Colour", 4, (0.0, 0.0, 0.0)), Recolour=data(g, "Recolour", 0, 0.0),
                   Fade=data(g, "Fade", 1, 1.0), Bright=data(g, "Brightness", 2, 1.0), Phase=data(g, "Phase", 3, 0.0))
 
@@ -678,7 +698,7 @@ def main():
         raise RuntimeError("Effects are still there; run Tools/rebuild_art.ps1")
     burst(texture("Explosion"))
     block = noise_block()
-    flame(block)
+    flame(block, texture("Fire"))
     blaze(block)
     plume(block)
     smoke(block)
