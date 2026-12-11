@@ -26,14 +26,30 @@ The program is not code-signed, so Windows may warn that its publisher is unknow
 
 - **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires. At the workbench in the shed, one scrap and one can of fuel make three flares. Done early? The radio lets you rest until dusk.
 - **Night.** The drowned come ashore in waves, and the game says from which side. They will not step into light, but they will not wait for ever either: keep one waiting and it rushes you. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes. And one of them does not burn: it moves only in the dark, so keep your light on it.
+- **The calls.** Now and then at night the radio brings a vessel in distress. Some are boats. Some only show lamps. See below.
 - **Dawn.** Something washes up: pick one of three upgrades (a wider lens, thicker oilskin, more flares and so on).
 - **Survive three nights.** Each one is worse than the last, and something much bigger comes on the third.
+
+### The great lamp and the calls from the water
+
+Press E at the tower door to take the lamp while the generator powers it. You look out from the gallery and the mouse turns the lamp, all the way round; your body stays at the door, and a blow there throws you off. E lets go.
+
+A call comes once on the first night and twice on the others, and waits forty seconds. From the island every vessel is three lamps on the water. Hold the light on it for two seconds to see the truth: a real boat has a hull that takes the light and a sailor waving a lantern, a false one is lamps over empty water with the drowned standing under them. Then decide.
+
+| | Real boat | False lamps |
+|---|---|---|
+| Guide it in (G) | A crate washes ashore: three flares and a can of fuel | A strong party lands from that side |
+| Burn it (hold the beam on it) | No reward, and the lamp is allowed twelve seconds less of dark that night | It comes apart and leaves a flare |
+| Leave it | Her stores are lost | A few drift ashore anyway |
+
+Dark from a burnt-out lamp counts against the ship like any other.
 
 ### Fighting back
 
 | Weapon | What it does |
 |---|---|
 | Torch | Drives them off. Hold the right mouse button to draw it into a narrow beam that burns them, at eight times the drain: a full cell is about four minutes of torch or half a minute of beam |
+| The great lamp | Taken at the tower door. Its narrowed beam burns them anywhere you can see them, but eight seconds of it burns the lamp out for six |
 | Flare pistol | One flare destroys a common one, and leaves a circle of light where it lands |
 | Fire barrels | A burning barrel burns whatever steps in. Shoot a flare into one and it goes up all at once, lit or not |
 | Kegs of lamp spirit | The red barrels with the warning sign. A flare sets one off: stand well back |
@@ -51,9 +67,10 @@ The program is not code-signed, so Windows may warn that its publisher is unknow
 | WASD, mouse | Move and look |
 | Shift | Run (until you are out of breath) |
 | Space | Jump |
-| E | Take, pour fuel, feed a fire; hold to repair, crank, reset, pack flares and rest |
+| E | Take, pour fuel, feed a fire, take or leave the great lamp; hold to repair, crank, reset, pack flares and rest |
 | F | Torch on and off (charges by day, fastest beside the running generator) |
-| Right mouse, held | Focused beam |
+| Right mouse, held | Focused beam, of the torch or of the great lamp |
+| G | At the great lamp, guide a vessel in |
 | Left mouse | Fire a flare |
 | 1, 2, 3 | Take an upgrade at dawn |
 | Esc or P | Pause, settings |
@@ -67,7 +84,7 @@ There are three difficulties: *Calm*, *Keeper* (the default) and *Storm*, which 
 
 | What | Details |
 |---|---|
-| Models | The island, sea, lighthouse, shed, floodlight mast, breaker box, the steamer *Marigold* and rain. Built in Blender by the scripts in `Tools/blender/`, which also pose the keeper's hands, add the glove detail and make the oilskin sleeves. |
+| Models | The island, sea, lighthouse, shed, floodlight mast, breaker box, the steamer *Marigold*, the small boat that calls for help with its sailor and lantern, and rain. Built in Blender by the scripts in `Tools/blender/`, which also pose the keeper's hands, add the glove detail and make the oilskin sleeves. |
 | The drowned | The creature: a dead sailor with a bare skull, showing ribs, torn coat, rope, weed and barnacles, plus its skeleton and idle, walk and attack animations. |
 | The one that does not burn | The same body drawn out a third taller, with pale eyes and a black, water-logged hide material of its own (`Tools/materials.py`). |
 | Fire, smoke and explosions | Simulated as real gas flows in Blender and rendered into animation sheets by `Tools/blender/build_vfx.py`. The sparks, debris, scorch marks and the particle code that plays them are the game's own. |
@@ -115,6 +132,8 @@ A scripted run in the real game is started with `-game -KeeperSmoke` (a winning 
 
 `-game -KeeperTour -KeeperTourTitle -KeeperDay=900 -KeeperNight=900` visits the title screen and then flies a camera round the island by day and night, saving pictures to `Saved/Tour/`. With `-KeeperTourFire` it visits only the fires instead: barrels, burning drowned of every size, a keg going up and a flare, several at consecutive moments, and logs the GPU time of each.
 
+`-game -KeeperLampTour -KeeperNoMenu` works the great lamp through one night with vessels of both kinds, logs `LAMPTOUR PASS` and `LAMPTOUR FAIL` lines ending with `LAMPTOUR DONE failures=N`, and saves pictures to `Saved/LampTour/`.
+
 `-game -KeeperBot -nullrhi -benchmark -fps=30` plays a whole run by itself, walking, aiming and holding the keys like a player, and logs `BOT` lines with how each day and night went. It is how balance is checked: add `-KeeperBotIdle` to confirm that doing nothing loses.
 
 `-game -KeeperStalkerCheck -KeeperNoMenu` puts the one that does not burn through its rules, logs `STALKER PASS` and `STALKER FAIL` lines ending with `STALKER DONE failures=N`, and saves its picture to `Saved/Stalker/`.
@@ -142,7 +161,7 @@ The icon, the start-up splash and the banner above come from a shot of the game:
 | Folder | Contents |
 |---|---|
 | `Source/KeepersLight/Rules` | Day clock, night waves, combat numbers, upgrades and creature decisions, free of the engine world so they can be tested |
-| `Source/KeepersLight/World` | Lighthouse, generator, breaker, fires, flares, kegs, workbench, pickups, sky and weather, ship, sound |
+| `Source/KeepersLight/World` | Lighthouse and its wheel, vessels, generator, breaker, fires, flares, kegs, workbench, pickups, sky and weather, ship, sound |
 | `Source/KeepersLight/Player` and `UI` | The keeper, settings, HUD and menus |
 | `Source/KeepersLight/Creature` | The drowned and their kin |
 | `Tools` | Everything that generates content |
