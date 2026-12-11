@@ -494,7 +494,11 @@ TSharedRef<SWidget> SKeeperHud::MakeOffer()
 	TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
 		[
-			SNew(STextBlock).Font(Title(16.f, 300)).ColorAndOpacity(Amber).Text(INVTEXT("WASHED UP AT DAWN  -  TAKE ONE"))
+			SNew(STextBlock).Font(Title(16.f, 300)).ColorAndOpacity(Amber).Text_Lambda([this]
+			{
+				// At night the only thing that offers a choice is the sea chest.
+				return State() && State()->IsNight() ? INVTEXT("FROM THE SEA CHEST  -  TAKE ONE") : INVTEXT("WASHED UP AT DAWN  -  TAKE ONE");
+			})
 		];
 	for (int32 Index = 0; Index < KeeperUpgradeRules::Choices; ++Index)
 	{
