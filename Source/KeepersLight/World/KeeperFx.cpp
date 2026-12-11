@@ -247,16 +247,16 @@ void UKeeperFlame::Kindle(FMote& Ember)
 	Ember.At = GetComponentLocation() + Around(Spread + Height * 0.12f)
 		+ FVector(0.f, 0.f, Height * FMath::FRandRange(0.1f, 0.55f));
 	Ember.Velocity = FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-30.f, 30.f),
-		Height * FMath::FRandRange(0.6f, 1.5f)) + Wind * 0.5f;
-	Ember.Life = FMath::FRandRange(0.6f, 1.8f);
+		Height * FMath::FRandRange(0.35f, 0.8f)) + Wind * 0.4f;
+	Ember.Life = FMath::FRandRange(1.f, 2.6f);
 }
 
 void UKeeperFlame::Breathe(FMote& Puff)
 {
 	Puff.Age = 0.f;
 	Puff.At = GetComponentLocation() + Around(Spread * 0.7f) + FVector(0.f, 0.f, Height * 0.85f);
-	Puff.Velocity = FVector(0.f, 0.f, FMath::FRandRange(55.f, 105.f)) + Wind;
-	Puff.Life = FMath::FRandRange(2.8f, 4.2f);
+	Puff.Velocity = FVector(0.f, 0.f, FMath::FRandRange(40.f, 75.f)) + Wind;
+	Puff.Life = FMath::FRandRange(3.5f, 5.5f);
 	Puff.Size = FMath::FRandRange(0.8f, 1.25f);
 	Puff.Seed = FMath::FRand();
 }
@@ -301,7 +301,7 @@ void UKeeperFlame::TickComponent(float DeltaTime, ELevelTick TickType, FActorCom
 	const float Time = GetWorld()->GetTimeSeconds();
 	// A flare has no patch of ground burning, only its own head.
 	const float Radius = FMath::Max(Spread, Height * 0.16f) * Grown;
-	const float Tall = Height * Grown * (1.f + 0.07f * FMath::PerlinNoise1D(Time * 3.f + Seed * 40.f));
+	const float Tall = Height * Grown * (1.f + 0.07f * FMath::PerlinNoise1D(Time * 1.4f + Seed * 40.f));
 	if (Fire.IsValid())
 	{
 		KeeperFx::Blaze(*Fire, Base, Radius, Tall);
@@ -320,9 +320,9 @@ void UKeeperFlame::TickComponent(float DeltaTime, ELevelTick TickType, FActorCom
 			Kindle(Ember);
 		}
 		Ember.Velocity.Z -= (bDyed ? 600.f : 0.f) * DeltaTime;
-		const FVector Swirl(FMath::PerlinNoise1D(Time * 2.f + Ember.Size * 31.f),
-			FMath::PerlinNoise1D(Time * 2.f + Ember.Size * 57.f), 0.f);
-		const FVector Step = Ember.Velocity + (bDyed ? FVector::ZeroVector : Swirl * 90.f);
+		const FVector Swirl(FMath::PerlinNoise1D(Time * 1.1f + Ember.Size * 31.f),
+			FMath::PerlinNoise1D(Time * 1.1f + Ember.Size * 57.f), 0.f);
+		const FVector Step = Ember.Velocity + (bDyed ? FVector::ZeroVector : Swirl * 55.f);
 		Ember.At += Step * DeltaTime;
 		const float Left = 1.f - Ember.Age / Ember.Life;
 		KeeperFx::Streak(*Ember.Mesh, View, Ember.At, Step, FMath::Max(Ember.Size, Step.Size() * 0.045f), Ember.Size);
@@ -363,7 +363,7 @@ void UKeeperFlame::TickComponent(float DeltaTime, ELevelTick TickType, FActorCom
 		const float Side = Height * 3.6f * Grown + Spread * 2.f;
 		KeeperFx::Face(*Halo, View, Base + FVector(0.f, 0.f, Height * 0.4f), Side, Side);
 		KeeperFx::Paint(*Halo, 0.f, Fade,
-			(bDyed ? 0.5f : 0.085f) * (0.9f + 0.1f * FMath::PerlinNoise1D(Time * 7.f)));
+			(bDyed ? 0.5f : 0.085f) * (0.9f + 0.1f * FMath::PerlinNoise1D(Time * (bDyed ? 7.f : 3.f))));
 	}
 }
 
@@ -464,7 +464,7 @@ void UKeeperBodyFire::Kindle(FMote& Ember, const FRod (&Rods)[Limbs], float Scal
 	Ember.Size = FMath::FRandRange(1.2f, 2.6f) * FMath::Sqrt(Scale);
 	Ember.At = FMath::Lerp(Rod.From, Rod.To, FMath::FRand()) + FMath::VRand() * Rod.Radius;
 	Ember.Velocity = FVector(FMath::FRandRange(-45.f, 45.f), FMath::FRandRange(-45.f, 45.f),
-		FMath::FRandRange(60.f, 190.f)) + Wind * 0.5f + Moving * 0.4f;
+		FMath::FRandRange(40.f, 120.f)) + Wind * 0.4f + Moving * 0.4f;
 }
 
 void UKeeperBodyFire::Breathe(FMote& Puff, const FRod (&Rods)[Limbs], float Scale)
@@ -571,9 +571,9 @@ void UKeeperBodyFire::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 		{
 			continue;
 		}
-		const FVector Swirl(FMath::PerlinNoise1D(Time * 2.f + Ember.Size * 31.f),
-			FMath::PerlinNoise1D(Time * 2.f + Ember.Size * 57.f), 0.f);
-		const FVector Way = Ember.Velocity + Swirl * 90.f;
+		const FVector Swirl(FMath::PerlinNoise1D(Time * 1.1f + Ember.Size * 31.f),
+			FMath::PerlinNoise1D(Time * 1.1f + Ember.Size * 57.f), 0.f);
+		const FVector Way = Ember.Velocity + Swirl * 55.f;
 		Ember.At += Way * DeltaTime;
 		KeeperFx::Streak(*Ember.Mesh, View, Ember.At, Way, FMath::Max(Ember.Size, Way.Size() * 0.04f), Ember.Size);
 		KeeperFx::Paint(*Ember.Mesh, 0.f, (1.f - Ember.Age / Ember.Life) * Fade, 7.f);
@@ -607,7 +607,7 @@ void UKeeperBodyFire::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 	{
 		const float Wide = 360.f * Scale * (0.7f + 0.3f * Burning);
 		KeeperFx::Face(*Halo, View, Rods[1].From, Wide, Wide);
-		KeeperFx::Paint(*Halo, 0.f, Fade, 0.06f * (0.9f + 0.1f * FMath::PerlinNoise1D(Time * 7.f)));
+		KeeperFx::Paint(*Halo, 0.f, Fade, 0.06f * (0.9f + 0.1f * FMath::PerlinNoise1D(Time * 3.f)));
 	}
 }
 

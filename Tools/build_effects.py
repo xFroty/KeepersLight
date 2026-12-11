@@ -209,7 +209,7 @@ int Count = (int)clamp(ceil((Far - Near) / (Height / 24.0)), 20.0, 64.0);
 float Step = (Far - Near) / Count;
 float3 Seed = frac(Phase * float3(7.31, 3.77, 5.13));
 float Eddy = min(Radius * 2.2 + Height * 0.25, Height * 0.95 + 15.0);
-float Rise = Time * Height * 1.5 / Eddy;
+float Rise = Time * Height * 0.7 / Eddy;
 float Tile = Eddy * 0.52;
 float Lod = max(log2(max(Step * 64.0 / Tile, 1.0)) - 1.6, 0.0);
 float Sigma = 5.0 / (Radius * 1.2 + Height * 0.12) * (1.0 - 0.15 * Wide);
@@ -227,7 +227,7 @@ float Through = 1;
     float3 W = Texture3DSampleLevel(Noise, NoiseSampler, X / Eddy * float3(0.7, 0.7, 0.45) + Seed - float3(0, 0, 0.45 * Rise), 0).rgb - 0.5;
     float3 Q = X + W * (Radius * 0.5 + Height * 0.09) * (0.25 + 1.4 * saturate(X.z / Height)) * float3(1.9, 1.9, 1.0);
     // Slow-changing columns of different heights, so that no two moments share an outline.
-    float2 Column = Texture3DSampleLevel(Noise, NoiseSampler, float3(Q.xy / (Height * 0.9), Time * 0.33) * 0.8 + Seed * 0.37, 0).rg;
+    float2 Column = Texture3DSampleLevel(Noise, NoiseSampler, float3(Q.xy / (Height * 0.9), Time * 0.15) * 0.8 + Seed * 0.37, 0).rg;
     float Local = max(Height * (1.0 + (Column.r - 0.55) * (0.7 + 1.9 * Wide)), Height * 0.2);
     float Up = Q.z / Local;
     float Rim = max(Radius * (1.1 - 0.55 * saturate(Up) - 0.25 * saturate(Up - 0.6) * (1.0 - Wide)), 1.0);
@@ -240,7 +240,7 @@ float Through = 1;
     float4 M = Texture3DSampleLevel(Noise, NoiseSampler, Qd * 2.13 + Seed * 3.1 - float3(0, 0, Rise * 1.7), Lod + 1.1 + High);
     float Detail = N.r * 0.55 + (M.g - 0.5) * 0.25 * (1.0 - 0.8 * High) + 0.125 + N.a * 0.2;
     // Spilled spirit burns in patches, with bare ground between.
-    float Patch = Wide > 0.0 ? Texture3DSampleLevel(Noise, NoiseSampler, float3(Q.xy / (Height * 1.5), Time * 0.12) + Seed * 0.61, 0).g : 0.62;
+    float Patch = Wide > 0.0 ? Texture3DSampleLevel(Noise, NoiseSampler, float3(Q.xy / (Height * 1.5), Time * 0.06) + Seed * 0.61, 0).g : 0.62;
     float F = Reach + (Detail - 0.52) * (1.7 + 0.8 * saturate(Up)) + (Patch - 0.62) * 2.4 * Wide;
     float Soft = max(0.3 + 0.55 * saturate(Up), Step / (Height * 0.12));
     // A small fire comes out of a mouth: down low it must not bulge past it and hang in front of a barrel.
@@ -283,7 +283,7 @@ float3 CB[BONES] = { LIST_B };
 float Thick = 8.0 * Scale * (0.65 + 0.35 * Vigour);
 float Stretch = 3.4 * (0.6 + 0.4 * Vigour);
 float Eddy = 62.0 * Scale;
-float Rise = Time * 150.0 * Scale / Eddy;
+float Rise = Time * 70.0 * Scale / Eddy;
 float Tile = Eddy * 0.62;
 float Wide = 8.0 * Scale;
 
@@ -372,8 +372,8 @@ float Through = 1;
     if (dot(Off, Off) > 2.6 || Z < 0.0) continue;
     // Measured in the column's own width, so the billows grow as they rise.
     float Climb = log(1.0 + Spread * Z / Foot) / Spread;
-    float3 Q = float3(Off, Climb - Time * 1.15) * 0.34 + Seed;
-    float3 W = Texture3DSampleLevel(Noise, NoiseSampler, Q * 0.6 - float3(0, 0, Time * 0.04), 1).rgb - 0.5;
+    float3 Q = float3(Off, Climb - Time * 0.6) * 0.34 + Seed;
+    float3 W = Texture3DSampleLevel(Noise, NoiseSampler, Q * 0.6 - float3(0, 0, Time * 0.02), 1).rgb - 0.5;
     Q += W * 0.35;
     float4 N = Texture3DSampleLevel(Noise, NoiseSampler, Q, 0.5);
     float Shell = 1.0 - length(Off + W.xy * 0.9);
