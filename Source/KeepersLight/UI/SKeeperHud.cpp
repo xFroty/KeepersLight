@@ -424,7 +424,8 @@ TSharedRef<SWidget> SKeeperHud::MakeKeys()
 			const AKeeperGameState* Game = State();
 			const bool bNew = Game && Game->GetClock().DayNumber == 1
 				&& Game->GetClock().PhaseElapsed < (Game->IsNight() ? 25.f : 30.f);
-			return bNew ? PlayingVisibility() : EVisibility::Collapsed;
+			// The great lamp has its own keys on screen, and its call sits in this corner.
+			return bNew && !(Player() && Player()->IsAtLamp()) ? PlayingVisibility() : EVisibility::Collapsed;
 		});
 	for (int32 Index = 0; Index < HudHintRows; ++Index)
 	{

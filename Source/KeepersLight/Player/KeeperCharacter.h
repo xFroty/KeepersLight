@@ -105,6 +105,7 @@ public:
 
 	/** Takes the wheel of the great lamp, or lets go with nullptr. The body stays where it stands. */
 	void SetLamp(AKeeperLampWheel* Wheel);
+	bool IsAtLamp() const { return Lamp.IsValid(); }
 	/** The great lamp, in the keeper's hand, is burning something. */
 	void NoteBurn() { BurnFeedback = 1.f; }
 

@@ -86,7 +86,7 @@ void AKeeperHUD::BeginPlay()
 		// Clicks must pass through to the game.
 		Overlay->SetVisibility(EVisibility::HitTestInvisible);
 		GEngine->GameViewport->AddViewportWidgetContent(Overlay.ToSharedRef(), 1);
-		LampOverlay = Scaled(SNew(SKeeperLampHud, this));
+		LampOverlay = Scaled(SNew(SKeeperLampHud, this), HudSize);
 		LampOverlay->SetVisibility(EVisibility::HitTestInvisible);
 		GEngine->GameViewport->AddViewportWidgetContent(LampOverlay.ToSharedRef(), 2);
 	}
