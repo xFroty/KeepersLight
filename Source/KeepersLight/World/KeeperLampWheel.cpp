@@ -343,7 +343,7 @@ void AKeeperLampWheel::ShowPool()
 	const FVector Over = Spot + SpotNormal * (bSea ? 60.f : 25.f);
 	PoolLight->SetWorldLocation(Spot + SpotNormal * 170.f);
 	PoolLight->SetAttenuationRadius(FMath::Clamp(Wide * 2.5f, 500.f, 1400.f));
-	PoolLight->SetIntensity(FMath::Lerp(40.f, 190.f, Narrow));
+	PoolLight->SetIntensity(FMath::Lerp(25.f, 70.f, Narrow));
 	PoolZone->SetWorldLocation(Spot);
 	PoolZone->Radius = FMath::Clamp(Wide, 220.f, 420.f);
 	if (PoolGlow)
@@ -352,6 +352,6 @@ void AKeeperLampWheel::ShowPool()
 		const float Side = Wide * 5.f / 100.f;
 		PoolGlow->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(SpotNormal).ToQuat(), Over, FVector(Side, Side, 1.f)));
 		PoolGlow->SetVisibility(true);
-		KeeperFx::Paint(*PoolGlow, 0.f, 1.f, FMath::Lerp(0.12f, 0.5f, Narrow));
+		KeeperFx::Paint(*PoolGlow, 0.f, 1.f, FMath::Lerp(0.06f, 0.2f, Narrow));
 	}
 }

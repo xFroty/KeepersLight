@@ -190,10 +190,10 @@ void AKeeperLighthouse::Hold(const FVector& Target, float Narrow)
 	bHeld = true;
 	const FRotator Aim = (Target - GetLamp()).Rotation();
 	Lantern->SetWorldRotation(FRotator(0.f, Aim.Yaw, 0.f));
-	Shape(Aim.Pitch, FMath::Lerp(60000.f, 160000.f, Narrow), FMath::Lerp(4.f, 1.4f, Narrow), FMath::Lerp(8.f, 3.2f, Narrow),
+	Shape(Aim.Pitch, FMath::Lerp(40000.f, 70000.f, Narrow), FMath::Lerp(4.f, 1.4f, Narrow), FMath::Lerp(8.f, 3.2f, Narrow),
 		FMath::Lerp(ShaftRadius, 45.f, Narrow), FMath::Lerp(0.052f, 0.03f, Narrow));
 	// Looked along from behind, the lit air must be thin or it hides what it lights.
-	HeldGlare = FMath::Lerp(0.14f, 0.3f, Narrow);
+	HeldGlare = FMath::Lerp(0.07f, 0.14f, Narrow);
 }
 
 void AKeeperLighthouse::LetGo()
