@@ -241,10 +241,6 @@ def shore(level, rng):
             height = (520 if index == 0 else rng.uniform(110, 330)) * size
             level.rest(mesh, x, y, yaw=rng.uniform(0, 360), scale=height / tall, sink=rng.uniform(0.25, 0.45),
                        z=shape.SEA_LEVEL, folder="Sea")
-    # One long headland on the horizon.
-    x, y = polar(2.05, 24000)
-    level.rest(scan("coastal_cliff_01"), x, y, yaw=math.degrees(2.05) + 75, scale=1.1, sink=0.2,
-               z=shape.SEA_LEVEL, folder="Sea")
 
 
 def inland_rocks(level, rng):
