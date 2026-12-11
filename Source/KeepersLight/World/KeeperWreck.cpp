@@ -26,6 +26,8 @@ namespace
 	/** The sand bears weight once it is this far up, and the water is over it below this. */
 	constexpr float FirmEbb = 0.35f;
 	constexpr float SwampedEbb = 0.55f;
+	/** A body this low out there is in the sea. Well above KeeperMetrics::SeaDepth, which would send it home unharmed. */
+	constexpr float OverboardZ = 20.f;
 	/** How near the chest the keeper comes before the sea gives something up. */
 	constexpr float RouseRange = 900.f;
 	/** The hull's own floor, from the middle of the reef, and the chest from there. */
@@ -182,6 +184,12 @@ void AKeeperWreck::Tick(float DeltaSeconds)
 	{
 		Pour();
 	}
+	// Off the side of the sand is no short cut home.
+	const FVector Body = Keeper->GetActorLocation();
+	if (State->IsNight() && Ebb > FirmEbb && Body.Z < OverboardZ && KeeperTideRules::IsOut(Body))
+	{
+		Wash(*State, *Keeper);
+	}
 	if (bOut)
 	{
 		Watch(*State, *Mode, *Keeper);
@@ -267,12 +275,15 @@ void AKeeperWreck::Flood(AKeeperGameState& State, AKeeperGameMode& Mode, AKeeper
 	}
 	Risen.Reset();
 
-	const FVector Caught = Keeper.GetActorLocation();
-	if (!KeeperTideRules::IsOut(Caught))
+	if (KeeperTideRules::IsOut(Keeper.GetActorLocation()))
 	{
-		return;
+		Wash(State, Keeper);
 	}
+}
 
+void AKeeperWreck::Wash(AKeeperGameState& State, AKeeperCharacter& Keeper)
+{
+	const FVector Caught = Keeper.GetActorLocation();
 	// Thrown up where the sandbar leaves the turf.
 	FVector Beach = KeeperTideRules::Place(
 		KeeperTideRules::CoastRadius(FMath::DegreesToRadians(KeeperTideRules::Bearing)) - 720.f, 0.f, 0.f);

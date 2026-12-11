@@ -179,8 +179,21 @@ void UKeeperWreckTest::Plan()
 	WalkTo(Place(ReefAt - 800.f, 0.f, 0.f), TEXT("The keeper walks back out of the wreck"));
 	WalkTo(Place(Coast - 700.f, 0.f, 0.f), TEXT("And all the way back to the island"));
 
-	// Out again, and stay too long.
+	// Out again, and off the side of the sand into the sea.
 	WalkTo(Place(Coast + 700.f, 0.f, 0.f), TEXT("Out once more"));
+	Add(0.1f, [this] { HealthBefore = Player()->GetHealth(); });
+	const FVector Overboard = Place(Coast + 700.f, 900.f, 0.f);
+	Add(10.f, [this, Coast]
+	{
+		Check(Player()->GetActorLocation().Size2D() < Coast - 500.f && Player()->GetHealth() < HealthBefore,
+			TEXT("Stepping into the sea out there washes the keeper ashore, hurt"));
+	}, [this, Coast] { return Player()->GetActorLocation().Size2D() < Coast - 500.f; }, [this, Overboard]
+	{
+		Player()->AddMovementInput((Overboard - Player()->GetActorLocation()).GetSafeNormal2D(), 1.f);
+	});
+
+	// Out a last time, and stay too long.
+	WalkTo(Place(Coast + 700.f, 0.f, 0.f), TEXT("And out again"));
 	Add(80.f, [this]
 	{
 		HealthBefore = Player()->GetHealth();

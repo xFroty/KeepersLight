@@ -9,7 +9,7 @@ class AKeeperWreck;
 
 /**
  * Photographs the wreck by day and night, then walks the keeper out to the chest and
- * back on its own feet, and last leaves it out there for the water. Started with
+ * back on its own feet, steps off the sand once, and last leaves it out there for the water. Started with
  * -KeeperWreck, never in shipping; add -KeeperNoMenu -KeeperDay=900. Pictures land
  * in Saved/Wreck and the log ends with WRECK DONE failures=N.
  */

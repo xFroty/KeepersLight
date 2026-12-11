@@ -27,7 +27,7 @@ The program is not code-signed, so Windows may warn that its publisher is unknow
 - **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires. At the workbench in the shed, one scrap and one can of fuel make three flares. Done early? The radio lets you rest until dusk.
 - **Night.** The drowned come ashore in waves, and the game says from which side. They will not step into light, but they will not wait for ever either: keep one waiting and it rushes you. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes. And one of them does not burn: it moves only in the dark, so keep your light on it.
 - **The calls.** Now and then at night the radio brings a vessel in distress. Some are boats. Some only show lamps. See below.
-- **Low water.** In the middle of each night the tide draws out and a bar of sand stands up from the east shore, beside the pier, to the wreck of the *Constance*. Her sea chest, once a night, holds flares (or fuel, if your pockets are full of them) and one more upgrade. It is dark out there, and the drowned stir when you come near. The radio warns you before the water returns: stay too long and it hurts you and throws you back up the beach.
+- **Low water.** In the middle of each night the tide draws out and a bar of sand stands up from the east shore, beside the pier, to the wreck of the *Constance*. Her sea chest, once a night, holds flares (or fuel, if your pockets are full of them) and one more upgrade. It is dark out there, and the drowned stir when you come near. The radio warns you before the water returns: stay too long, or step off the sand into the sea, and it hurts you and throws you back up the beach.
 - **Dawn.** Something washes up: pick one of three upgrades (a wider lens, thicker oilskin, more flares and so on).
 - **Survive three nights.** Each one is worse than the last, and something much bigger comes on the third.
 
@@ -135,7 +135,7 @@ A scripted run in the real game is started with `-game -KeeperSmoke` (a winning 
 
 `-game -KeeperLampTour -KeeperNoMenu` works the great lamp through one night with vessels of both kinds, logs `LAMPTOUR PASS` and `LAMPTOUR FAIL` lines ending with `LAMPTOUR DONE failures=N`, and saves pictures to `Saved/LampTour/`.
 
-`-game -KeeperWreck -KeeperNoMenu -KeeperDay=900` photographs the wreck by day and night, walks out to her chest and back, and stays out once to be caught by the water. It logs `WRECK PASS` and `WRECK FAIL` lines ending with `WRECK DONE failures=N`, and screenshots land in `Saved/Wreck/`. The smoke runs and the bot switch the tide off.
+`-game -KeeperWreck -KeeperNoMenu -KeeperDay=900` photographs the wreck by day and night, walks out to her chest and back, steps off the sand once and stays out once to be caught by the water. It logs `WRECK PASS` and `WRECK FAIL` lines ending with `WRECK DONE failures=N`, and screenshots land in `Saved/Wreck/`. The smoke runs and the bot switch the tide off.
 
 `-game -KeeperBot -nullrhi -benchmark -fps=30` plays a whole run by itself, walking, aiming and holding the keys like a player, and logs `BOT` lines with how each day and night went. It is how balance is checked: add `-KeeperBotIdle` to confirm that doing nothing loses.
 
