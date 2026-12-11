@@ -23,6 +23,18 @@ Nothing hurts it. Any light on it stops it dead; in the dark it keeps coming.
 Keep your light on it, or stand in the light of a lamp or a fire.
 The torch lasts about four minutes, the burning beam half a minute.
 
+THE GREAT LAMP AND THE CALLS
+Now and then the radio brings a vessel in distress. Press E at the tower door to
+take the great lamp (it needs the generator). Hold the light on her for a moment:
+a true boat has a hull and a sailor waving a lantern, a false one is lamps over
+empty water. Press G to guide her in, or hold the right mouse button to burn her.
+Eight seconds of burning burns the lamp out for a while.
+
+LOW WATER
+In the middle of the night the tide draws out and a sandbar leads from beside the
+pier to a wreck. Her sea chest holds flares and one more upgrade. The radio warns
+you before the water returns: get back, or it hurts you.
+
 Too hard or too easy? Settings has three difficulties: Calm, Keeper and Storm.
 
 CONTROLS
@@ -33,6 +45,7 @@ E              take and use; hold to repair, crank, reset, pack flares and rest
 F              torch on and off
 Right mouse    hold for the focused beam
 Left mouse     fire a flare
+G              at the great lamp, guide a vessel in
 1, 2, 3        take an upgrade
 Esc or P       pause and settings
 R              try again after the run ends

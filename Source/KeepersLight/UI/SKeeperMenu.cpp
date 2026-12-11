@@ -345,7 +345,7 @@ TSharedRef<SWidget> SKeeperMenu::MakeHowToPlay()
 {
 	const auto Paragraph = [](const FText& Words, const FSlateFontInfo& Font, const FLinearColor& Color)
 	{
-		return SNew(STextBlock).Font(Font).ColorAndOpacity(Color).WrapTextAt(600.f).Text(Words);
+		return SNew(STextBlock).Font(Font).ColorAndOpacity(Color).WrapTextAt(780.f).Text(Words);
 	};
 
 	return SNew(SVerticalBox)
@@ -358,10 +358,16 @@ TSharedRef<SWidget> SKeeperMenu::MakeHowToPlay()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 5.f)
 		[ Paragraph(INVTEXT("What comes out of the sea fears light, but not for ever. Hold the beam on one to burn it. A flare destroys it, makes a fire barrel burst or blows up a red keg. The big ones ignore the light."), Body(21.f), Ivory) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 5.f)
+		[ Paragraph(INVTEXT("One of them does not burn. Any light stops it dead; in the dark it keeps coming."), Body(21.f), Ivory) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 5.f)
+		[ Paragraph(INVTEXT("The radio may call a vessel in. Take the great lamp at the tower door and hold its light on her, then guide a true boat in or burn a false one."), Body(21.f), Ivory) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 5.f)
+		[ Paragraph(INVTEXT("At low water a sandbar leads from beside the pier to a wreck and her sea chest. Be back before the tide."), Body(21.f), Ivory) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 5.f)
 		[ Paragraph(INVTEXT("The torch charges by day, and fastest beside the running generator. At dawn, take one of three upgrades."), Body(21.f), Ivory) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
 		[
-			Paragraph(INVTEXT("WASD  move      SHIFT  run      SPACE  jump\nE  use      F  torch      ESC  pause\nRIGHT MOUSE  burn      LEFT MOUSE  flare\n1 2 3  take an upgrade"),
+			Paragraph(INVTEXT("WASD  move      SHIFT  run      SPACE  jump\nE  use      F  torch      ESC  pause\nRIGHT MOUSE  burn      LEFT MOUSE  flare\nG  guide a vessel in      1 2 3  take an upgrade"),
 				Body(21.f), Amber)
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 30.f, 0.f, 0.f)
