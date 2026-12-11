@@ -27,6 +27,7 @@ The program is not code-signed, so Windows may warn that its publisher is unknow
 - **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires. At the workbench in the shed, one scrap and one can of fuel make three flares. Done early? The radio lets you rest until dusk.
 - **Night.** The drowned come ashore in waves, and the game says from which side. They will not step into light, but they will not wait for ever either: keep one waiting and it rushes you. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes. And one of them does not burn: it moves only in the dark, so keep your light on it.
 - **The calls.** Now and then at night the radio brings a vessel in distress. Some are boats. Some only show lamps. See below.
+- **Low water.** In the middle of each night the tide draws out and a bar of sand stands up from the east shore, beside the pier, to the wreck of the *Constance*. Her sea chest, once a night, holds flares (or fuel, if your pockets are full of them) and one more upgrade. It is dark out there, and the drowned stir when you come near. The radio warns you before the water returns: stay too long and it hurts you and throws you back up the beach.
 - **Dawn.** Something washes up: pick one of three upgrades (a wider lens, thicker oilskin, more flares and so on).
 - **Survive three nights.** Each one is worse than the last, and something much bigger comes on the third.
 
@@ -67,12 +68,12 @@ Dark from a burnt-out lamp counts against the ship like any other.
 | WASD, mouse | Move and look |
 | Shift | Run (until you are out of breath) |
 | Space | Jump |
-| E | Take, pour fuel, feed a fire, take or leave the great lamp; hold to repair, crank, reset, pack flares and rest |
+| E | Take, pour fuel, feed a fire, take or leave the great lamp; hold to repair, crank, reset, pack flares, rest and force the sea chest |
 | F | Torch on and off (charges by day, fastest beside the running generator) |
 | Right mouse, held | Focused beam, of the torch or of the great lamp |
 | G | At the great lamp, guide a vessel in |
 | Left mouse | Fire a flare |
-| 1, 2, 3 | Take an upgrade at dawn |
+| 1, 2, 3 | Take an upgrade, at dawn or from the sea chest |
 | Esc or P | Pause, settings |
 | R | Try again after the run ends |
 
@@ -84,11 +85,11 @@ There are three difficulties: *Calm*, *Keeper* (the default) and *Storm*, which 
 
 | What | Details |
 |---|---|
-| Models | The island, sea, lighthouse, shed, floodlight mast, breaker box, the steamer *Marigold*, the small boat that calls for help with its sailor and lantern, and rain. Built in Blender by the scripts in `Tools/blender/`, which also pose the keeper's hands, add the glove detail and make the oilskin sleeves. |
+| Models | The island, sea, lighthouse, shed, floodlight mast, breaker box, the steamer *Marigold*, the small boat that calls for help with its sailor and lantern, the wreck of the *Constance* with her sea chest, her reef and the sandbar, and rain. Built in Blender by the scripts in `Tools/blender/`, which also pose the keeper's hands, add the glove detail and make the oilskin sleeves. |
 | The drowned | The creature: a dead sailor with a bare skull, showing ribs, torn coat, rope, weed and barnacles, plus its skeleton and idle, walk and attack animations. |
 | The one that does not burn | The same body drawn out a third taller, with pale eyes and a black, water-logged hide material of its own (`Tools/materials.py`). |
 | Fire, smoke and explosions | Simulated as real gas flows in Blender and rendered into animation sheets by `Tools/blender/build_vfx.py`. The sparks, debris, scorch marks and the particle code that plays them are the game's own. |
-| Sky, light and water | The night sky with its stars and moon, the lighthouse beams as lit cones of mist, the sea with its surf, and the ground with its worn paths and rain puddles. |
+| Sky, light and water | The night sky with its stars and moon, the lighthouse beams as lit cones of mist, the sea with its surf and its tide, the wet rock and sand off the shore with their line of foam, and the ground with its worn paths and rain puddles. |
 | Sounds | All 42: weather, sea, thunder, footsteps, generator, fire, heartbeat, foghorn, the flare pistol, explosions, the creatures' voices and the rest. Synthesized by `Tools/make_sounds.py`, with no recordings or sample libraries. |
 | Everything else | The C++ code, menus and HUD, materials, the layout of the map, the story and all text, and the icon and splash screen (taken from a frame of the game). |
 
@@ -134,6 +135,8 @@ A scripted run in the real game is started with `-game -KeeperSmoke` (a winning 
 
 `-game -KeeperLampTour -KeeperNoMenu` works the great lamp through one night with vessels of both kinds, logs `LAMPTOUR PASS` and `LAMPTOUR FAIL` lines ending with `LAMPTOUR DONE failures=N`, and saves pictures to `Saved/LampTour/`.
 
+`-game -KeeperWreck -KeeperNoMenu -KeeperDay=900` photographs the wreck by day and night, walks out to her chest and back, and stays out once to be caught by the water. It logs `WRECK PASS` and `WRECK FAIL` lines ending with `WRECK DONE failures=N`, and screenshots land in `Saved/Wreck/`. The smoke runs and the bot switch the tide off.
+
 `-game -KeeperBot -nullrhi -benchmark -fps=30` plays a whole run by itself, walking, aiming and holding the keys like a player, and logs `BOT` lines with how each day and night went. It is how balance is checked: add `-KeeperBotIdle` to confirm that doing nothing loses.
 
 `-game -KeeperStalkerCheck -KeeperNoMenu` puts the one that does not burn through its rules, logs `STALKER PASS` and `STALKER FAIL` lines ending with `STALKER DONE failures=N`, and saves its picture to `Saved/Stalker/`.
@@ -150,6 +153,8 @@ powershell -File Tools\rebuild_art.ps1 -Engine "<path to UE_5.8>"
 
 It downloads the CC0 sources (about 300 MB, Python 3 needed), builds the original models with Blender 5.3, imports everything, builds the materials and regenerates the map. `Tools/island_shape.py` is the one place that defines the shape of the island.
 
+The wreck, her reef and the sandbar have a script of their own, which the full rebuild runs last. Alone it opens no window and touches nothing outside `Content/KeepersLight/Art/Wreck`: `powershell -File Tools\build_wreck.ps1 -Engine "<path to UE_5.8>"`. Where they lie is set in `Tools/wreck_shape.py` and repeated in `Source/KeepersLight/Rules/KeeperTide.h`.
+
 The fire, smoke and explosion sheets in `Tools/blender/sources/vfx_*.png` are committed, because simulating them takes about half an hour on an RTX 3070 Ti. To remake them, run `blender --background --python Tools/blender/build_vfx.py -- Saved\ArtSource\vfx` and copy the three `vfx_*.png` files over. `-Only effects` on the rebuild script then rebuilds just those materials.
 
 Sounds are synthesized by `python Tools/make_sounds.py Saved\ArtSource\sounds` (needs numpy) and imported with `Tools/import_audio.py`, run through the editor's `-ExecutePythonScript`.
@@ -161,7 +166,7 @@ The icon, the start-up splash and the banner above come from a shot of the game:
 | Folder | Contents |
 |---|---|
 | `Source/KeepersLight/Rules` | Day clock, night waves, combat numbers, upgrades and creature decisions, free of the engine world so they can be tested |
-| `Source/KeepersLight/World` | Lighthouse and its wheel, vessels, generator, breaker, fires, flares, kegs, workbench, pickups, sky and weather, ship, sound |
+| `Source/KeepersLight/World` | Lighthouse and its wheel, vessels, generator, breaker, fires, flares, kegs, workbench, pickups, the wreck and its tide, sky and weather, ship, sound |
 | `Source/KeepersLight/Player` and `UI` | The keeper, settings, HUD and menus |
 | `Source/KeepersLight/Creature` | The drowned and their kin |
 | `Tools` | Everything that generates content |
