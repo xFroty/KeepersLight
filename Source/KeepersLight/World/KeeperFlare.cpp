@@ -49,7 +49,7 @@ AKeeperFlare::AKeeperFlare()
 
 	Flames = CreateDefaultSubobject<UKeeperFlame>(TEXT("Flames"));
 	Flames->SetupAttachment(RootComponent);
-	Flames->Shape(0.f, 46.f, 2, 28, 5);
+	Flames->Shape(0.f, 46.f, 28, 5);
 	Flames->Dye(FLinearColor(1.f, 0.06f, 0.02f));
 
 	Glare = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glare"));

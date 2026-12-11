@@ -111,10 +111,8 @@ AKeeperCreature::AKeeperCreature()
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Skin(TEXT("/Game/KeepersLight/Art/Materials/M_Hide.M_Hide"));
 	HideMaterial = Skin.Object;
 
-	Flames = CreateDefaultSubobject<UKeeperFlame>(TEXT("Flames"));
+	Flames = CreateDefaultSubobject<UKeeperBodyFire>(TEXT("Flames"));
 	Flames->SetupAttachment(RootComponent);
-	Flames->SetRelativeLocation(FVector(0.f, 0.f, -45.f));
-	Flames->Shape(26.f, 82.f, 4, 14, 3);
 
 	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glow"));
 	Glow->SetupAttachment(RootComponent);
@@ -144,6 +142,7 @@ void AKeeperCreature::BeginPlay()
 		Eyes = GetMesh()->CreateAndSetMaterialInstanceDynamic(Stare);
 	}
 	Sizzle = KeeperAudio::Loop(RootComponent, TEXT("burn_loop"), 3000.f);
+	Flames->Wrap(GetMesh());
 
 	for (TActorIterator<AKeeperGenerator> It(GetWorld()); It; ++It)
 	{
@@ -261,8 +260,9 @@ void AKeeperCreature::Smoulder(float DeltaSeconds)
 	}
 
 	const bool bAlight = bDead || Seared > 0.f;
-	const float Height = bDead ? FMath::Sin(PI * FMath::Min(1.f, Gone * 0.85f + 0.15f)) * 2.2f : 0.7f + Hurt * 0.8f;
-	Flames->SetStrength(bAlight ? FMath::Square(Height * Size * 0.85f) : 0.f);
+	// How fiercely: the fire itself takes its size from the body.
+	const float Fury = bDead ? FMath::Sin(PI * FMath::Min(1.f, Gone * 0.85f + 0.15f)) * 2.f : 0.7f + Hurt * 0.7f;
+	Flames->SetStrength(bAlight ? Fury : 0.f);
 	Glow->SetVisibility(bAlight);
 	if (bAlight)
 	{

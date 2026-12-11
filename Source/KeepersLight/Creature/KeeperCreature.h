@@ -10,7 +10,7 @@ class AKeeperCharacter;
 class AKeeperGenerator;
 class UAnimSequence;
 class UAudioComponent;
-class UKeeperFlame;
+class UKeeperBodyFire;
 class UKeeperLightSubsystem;
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
@@ -87,9 +87,9 @@ private:
 	void Smoulder(float DeltaSeconds);
 	void Die();
 
-	/** Flames that lick up it while it burns. */
+	/** The fire that wraps it while it burns. */
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UKeeperFlame> Flames;
+	TObjectPtr<UKeeperBodyFire> Flames;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UPointLightComponent> Glow;

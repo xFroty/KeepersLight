@@ -31,7 +31,7 @@ AKeeperLamp::AKeeperLamp()
 	Fire = CreateDefaultSubobject<UKeeperFlame>(TEXT("Fire"));
 	Fire->SetupAttachment(RootComponent);
 	Fire->SetRelativeLocation(FVector(0.f, 0.f, 74.f));
-	Fire->Shape(16.f, 120.f, 4, 18, 4);
+	Fire->Shape(21.f, 115.f, 18);
 
 	Flame = CreateDefaultSubobject<UPointLightComponent>(TEXT("Flame"));
 	Flame->SetupAttachment(RootComponent);

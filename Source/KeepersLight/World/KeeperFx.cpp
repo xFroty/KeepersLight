@@ -3,6 +3,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -37,6 +38,28 @@ namespace
 		Sprite.SetWorldTransform(FTransform(FRotationMatrix::MakeFromXY(Right, Down).ToQuat(), At,
 			FVector(Width / 100.f, Height / 100.f, 1.f)));
 		Sprite.SetVisibility(true);
+	}
+
+	/** Puts a cube round the space a volume's shader is to march through. */
+	void Enclose(UStaticMeshComponent& Box, const FVector& Low, const FVector& High)
+	{
+		// The engine's cube is a metre each way.
+		Box.SetWorldTransform(FTransform(FQuat::Identity, (Low + High) * 0.5f, (High - Low) / 100.f));
+		Box.SetVisibility(true);
+	}
+
+	void Tell(UStaticMeshComponent& Box, const FVector4& Shape, const FVector& Base)
+	{
+		Box.SetCustomPrimitiveDataVector4(12, Shape);
+		Box.SetCustomPrimitiveDataVector4(16, FVector4(Base.X, Base.Y, Base.Z, 0.f));
+	}
+
+	void Reveal(const TWeakObjectPtr<UStaticMeshComponent>& Mesh, bool bShow)
+	{
+		if (Mesh.IsValid())
+		{
+			Mesh->SetVisibility(bShow);
+		}
 	}
 }
 
@@ -86,12 +109,6 @@ void KeeperFx::Face(UStaticMeshComponent& Sprite, const FView& View, const FVect
 	Place(Sprite, At, Right, -Up, Width, Height);
 }
 
-void KeeperFx::Stand(UStaticMeshComponent& Sprite, const FView& View, const FVector& At, float Width, float Height)
-{
-	const FVector Away = (At - View.At).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::ForwardVector);
-	Place(Sprite, At, FVector::CrossProduct(FVector::UpVector, Away), -FVector::UpVector, Width, Height);
-}
-
 void KeeperFx::Streak(UStaticMeshComponent& Sprite, const FView& View, const FVector& At, const FVector& Along,
 	float Length, float Width)
 {
@@ -102,6 +119,33 @@ void KeeperFx::Streak(UStaticMeshComponent& Sprite, const FView& View, const FVe
 		Side = View.Right;
 	}
 	Place(Sprite, At, Side, -Forward, Width, Length);
+}
+
+void KeeperFx::Blaze(UStaticMeshComponent& Box, const FVector& Ground, float Radius, float Height)
+{
+	// The same room the shader of M_Flame keeps its flames inside.
+	const float Wide = FMath::Clamp((Radius - 35.f) / 90.f, 0.f, 1.f);
+	const float Wall = Radius * 1.25f + Height * 0.45f;
+	Enclose(Box, Ground + FVector(-Wall, -Wall, -8.f), Ground + FVector(Wall, Wall, Height * (1.85f + 0.5f * Wide)));
+	Tell(Box, FVector4(Radius, Height, 0.f, 0.f), Ground);
+}
+
+void KeeperFx::Billow(UStaticMeshComponent& Box, const FVector& Mid, float Radius, float Squash)
+{
+	const FVector Half(Radius, Radius, Radius * Squash);
+	Enclose(Box, Mid - Half, Mid + Half);
+	Tell(Box, FVector4(Radius, Squash, 0.f, 0.f), Mid);
+}
+
+void KeeperFx::Column(UStaticMeshComponent& Box, const FVector& Foot, float Width, float Tall)
+{
+	// How far the wind carries it for every step it climbs.
+	const FVector2D Lean(Wind.X / 150.f, Wind.Y / 150.f);
+	const float Top = (Width + 0.2f * Tall) * 1.35f;
+	const FVector Low(FMath::Min(0.f, Lean.X * Tall) - Top, FMath::Min(0.f, Lean.Y * Tall) - Top, 0.f);
+	const FVector High(FMath::Max(0.f, Lean.X * Tall) + Top, FMath::Max(0.f, Lean.Y * Tall) + Top, Tall);
+	Enclose(Box, Foot + Low, Foot + High);
+	Tell(Box, FVector4(Width, Tall, Lean.X, Lean.Y), Foot);
 }
 
 void KeeperFx::Paint(UStaticMeshComponent& Sprite, float Frame, float Fade, float Brightness, float Phase)
@@ -125,24 +169,27 @@ UKeeperFlame::UKeeperFlame()
 	PrimaryComponentTick.TickGroup = TG_PostUpdateWork;
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Burning(TEXT("/Game/KeepersLight/Art/Effects/M_Fire.M_Fire"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Burning(TEXT("/Game/KeepersLight/Art/Effects/M_Flame.M_Flame"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Flying(TEXT("/Game/KeepersLight/Art/Effects/M_Spark.M_Spark"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Smoking(TEXT("/Game/KeepersLight/Art/Effects/M_Smoke.M_Smoke"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Rising(TEXT("/Game/KeepersLight/Art/Effects/M_Plume.M_Plume"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Glowing(TEXT("/Game/KeepersLight/Art/Effects/M_Glow.M_Glow"));
 	Quad = Plane.Object;
-	FireMaterial = Burning.Object;
+	Block = Cube.Object;
+	FlameMaterial = Burning.Object;
 	SparkMaterial = Flying.Object;
 	SmokeMaterial = Smoking.Object;
+	PlumeMaterial = Rising.Object;
 	GlowMaterial = Glowing.Object;
 }
 
-void UKeeperFlame::Shape(float InSpread, float InHeight, int32 InTongues, int32 InEmbers, int32 InSmoke)
+void UKeeperFlame::Shape(float InSpread, float InHeight, int32 InEmbers, int32 InPuffs)
 {
 	Spread = InSpread;
 	Height = InHeight;
-	TongueCount = InTongues;
 	EmberCount = InEmbers;
-	SmokeCount = InSmoke;
+	PuffCount = InPuffs;
 }
 
 void UKeeperFlame::Dye(const FLinearColor& Colour)
@@ -155,18 +202,11 @@ void UKeeperFlame::Build()
 {
 	bBuilt = true;
 	AActor* Owner = GetOwner();
-	for (int32 Index = 0; Index < TongueCount; ++Index)
+	Seed = FMath::FRand();
+	Fire = KeeperFx::Sprite(Owner, this, Block, FlameMaterial);
+	if (bDyed)
 	{
-		FTongue& Tongue = Tongues.AddDefaulted_GetRef();
-		Tongue.Mesh = KeeperFx::Sprite(Owner, this, Quad, FireMaterial);
-		// A spiral covers the burning ground, shaken up so no two fires line up: tall in
-		// the middle, licking low round the edges.
-		const float Angle = Index * 2.399f + FMath::FRandRange(-0.5f, 0.5f);
-		const float Reach = TongueCount > 1 ? FMath::Sqrt(static_cast<float>(Index) / (TongueCount - 1)) : 0.f;
-		Tongue.Offset = FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * (Spread * Reach)
-			+ Around(Index == 0 ? 0.f : Spread * 0.2f);
-		Tongue.Size = Index == 0 ? 1.1f : FMath::FRandRange(0.55f, 1.15f) * (1.f - 0.4f * Reach * (TongueCount > 6));
-		Tongue.Phase = FMath::FRand();
+		KeeperFx::Colour(*Fire, Dyed);
 	}
 	for (int32 Index = 0; Index < EmberCount; ++Index)
 	{
@@ -176,13 +216,17 @@ void UKeeperFlame::Build()
 		Kindle(Ember);
 		Ember.Age = FMath::FRandRange(0.f, Ember.Life);
 	}
-	for (int32 Index = 0; Index < SmokeCount; ++Index)
+	for (int32 Index = 0; Index < PuffCount; ++Index)
 	{
 		FMote& Puff = Puffs.AddDefaulted_GetRef();
-		Puff.Mesh = KeeperFx::Sprite(Owner, this, Quad, SmokeMaterial);
-		Billow(Puff);
-		Puff.Age = Puff.Life * Index / SmokeCount;
+		Puff.Mesh = KeeperFx::Sprite(Owner, this, Block, SmokeMaterial);
+		Breathe(Puff);
+		Puff.Age = Puff.Life * Index / PuffCount;
 		Puff.At += Puff.Velocity * Puff.Age;
+	}
+	if (PuffCount == 0)
+	{
+		Plume = KeeperFx::Sprite(Owner, this, Block, PlumeMaterial);
 	}
 	Halo = KeeperFx::Sprite(Owner, this, Quad, GlowMaterial);
 	KeeperFx::Colour(*Halo, bDyed ? Dyed : FLinearColor(1.f, 0.36f, 0.07f));
@@ -207,30 +251,24 @@ void UKeeperFlame::Kindle(FMote& Ember)
 	Ember.Life = FMath::FRandRange(0.6f, 1.8f);
 }
 
-void UKeeperFlame::Billow(FMote& Puff)
+void UKeeperFlame::Breathe(FMote& Puff)
 {
 	Puff.Age = 0.f;
 	Puff.At = GetComponentLocation() + Around(Spread * 0.7f) + FVector(0.f, 0.f, Height * 0.85f);
 	Puff.Velocity = FVector(0.f, 0.f, FMath::FRandRange(55.f, 105.f)) + Wind;
 	Puff.Life = FMath::FRandRange(2.8f, 4.2f);
 	Puff.Size = FMath::FRandRange(0.8f, 1.25f);
-	Puff.Roll = FMath::FRandRange(0.f, UE_TWO_PI);
+	Puff.Seed = FMath::FRand();
 }
 
 void UKeeperFlame::Show(bool bShow)
 {
 	bShown = bShow;
-	const auto Set = [bShow](const TWeakObjectPtr<UStaticMeshComponent>& Mesh)
-	{
-		if (Mesh.IsValid())
-		{
-			Mesh->SetVisibility(bShow);
-		}
-	};
-	for (const FTongue& Tongue : Tongues) { Set(Tongue.Mesh); }
-	for (const FMote& Ember : Embers) { Set(Ember.Mesh); }
-	for (const FMote& Puff : Puffs) { Set(Puff.Mesh); }
-	Set(Halo);
+	Reveal(Fire, bShow);
+	Reveal(Plume, bShow);
+	for (const FMote& Ember : Embers) { Reveal(Ember.Mesh, bShow); }
+	for (const FMote& Puff : Puffs) { Reveal(Puff.Mesh, bShow); }
+	Reveal(Halo, bShow);
 }
 
 void UKeeperFlame::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -261,26 +299,13 @@ void UKeeperFlame::TickComponent(float DeltaTime, ELevelTick TickType, FActorCom
 	const float Grown = FMath::Sqrt(Strength);
 	const float Fade = FMath::Min(1.f, Strength * 3.f);
 	const float Time = GetWorld()->GetTimeSeconds();
-	for (int32 Index = 0; Index < Tongues.Num(); ++Index)
+	// A flare has no patch of ground burning, only its own head.
+	const float Radius = FMath::Max(Spread, Height * 0.16f) * Grown;
+	const float Tall = Height * Grown * (1.f + 0.07f * FMath::PerlinNoise1D(Time * 3.f + Seed * 40.f));
+	if (Fire.IsValid())
 	{
-		const FTongue& Tongue = Tongues[Index];
-		if (!Tongue.Mesh.IsValid())
-		{
-			continue;
-		}
-		// The flame fills about two thirds of its picture, standing near the bottom edge.
-		// Over open ground each one surges and sinks on its own.
-		const float Surge = TongueCount > 6 ? 0.34f : 0.07f;
-		const float Side = Height * 1.45f * Tongue.Size * Grown
-			* (1.f + Surge * 2.f * FMath::PerlinNoise1D(Time * (TongueCount > 6 ? 1.6f : 4.f) + Index * 13.7f));
-		const float Width = Side * (TongueCount > 6 ? 1.3f : 1.f);
-		KeeperFx::Stand(*Tongue.Mesh, View, Base + Tongue.Offset * Grown + FVector(0.f, 0.f, Side * 0.42f),
-			Index % 2 ? -Width : Width, Side);
-		KeeperFx::Paint(*Tongue.Mesh, bDyed ? 1.f : 0.f, Fade, bDyed ? 2.2f : 0.95f, Tongue.Phase);
-		if (bDyed)
-		{
-			KeeperFx::Colour(*Tongue.Mesh, Dyed);
-		}
+		KeeperFx::Blaze(*Fire, Base, Radius, Tall);
+		KeeperFx::Paint(*Fire, bDyed ? 1.f : 0.f, Fade, bDyed ? 1.7f : 1.05f, Seed);
 	}
 
 	for (FMote& Ember : Embers)
@@ -315,16 +340,22 @@ void UKeeperFlame::TickComponent(float DeltaTime, ELevelTick TickType, FActorCom
 		Puff.Age += DeltaTime;
 		if (Puff.Age >= Puff.Life)
 		{
-			Billow(Puff);
+			Breathe(Puff);
 		}
 		Puff.At += Puff.Velocity * DeltaTime;
 		const float Along = Puff.Age / Puff.Life;
-		const float Side = Height * FMath::Lerp(0.5f, 1.9f, Along) * Puff.Size * Grown;
-		KeeperFx::Face(*Puff.Mesh, View, Puff.At, Side, Side, Puff.Roll + Along * 0.7f);
-		KeeperFx::Paint(*Puff.Mesh, static_cast<float>(Puff.Mesh->GetUniqueID() % 4),
-			0.5f * Fade * FMath::Min(1.f, Along * 4.f) * (1.f - Along));
+		KeeperFx::Billow(*Puff.Mesh, Puff.At, Height * FMath::Lerp(0.3f, 1.1f, Along) * Puff.Size * Grown);
+		KeeperFx::Paint(*Puff.Mesh, Puff.Age, 0.5f * Fade * FMath::Min(1.f, Along * 4.f) * (1.f - Along), 1.f, Puff.Seed);
 		KeeperFx::Colour(*Puff.Mesh, Shade);
 		KeeperFx::Under(*Puff.Mesh, Lit * (1.f - Along));
+	}
+
+	if (Plume.IsValid())
+	{
+		KeeperFx::Column(*Plume, Base + FVector(0.f, 0.f, Tall * 0.7f), Spread * Grown * 0.7f + Tall * 0.16f, Tall * 3.8f);
+		KeeperFx::Paint(*Plume, 0.f, 0.75f * Fade, 1.f, Seed);
+		KeeperFx::Colour(*Plume, Shade);
+		KeeperFx::Under(*Plume, Lit);
 	}
 
 	if (Halo.IsValid())
@@ -333,6 +364,250 @@ void UKeeperFlame::TickComponent(float DeltaTime, ELevelTick TickType, FActorCom
 		KeeperFx::Face(*Halo, View, Base + FVector(0.f, 0.f, Height * 0.4f), Side, Side);
 		KeeperFx::Paint(*Halo, 0.f, Fade,
 			(bDyed ? 0.5f : 0.085f) * (0.9f + 0.1f * FMath::PerlinNoise1D(Time * 7.f)));
+	}
+}
+
+UKeeperBodyFire::UKeeperBodyFire()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	// After the animation has put the bones where they are going to be drawn.
+	PrimaryComponentTick.TickGroup = TG_PostUpdateWork;
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Wrapping(TEXT("/Game/KeepersLight/Art/Effects/M_Blaze.M_Blaze"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Flying(TEXT("/Game/KeepersLight/Art/Effects/M_Spark.M_Spark"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Smoking(TEXT("/Game/KeepersLight/Art/Effects/M_Smoke.M_Smoke"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Glowing(TEXT("/Game/KeepersLight/Art/Effects/M_Glow.M_Glow"));
+	Quad = Plane.Object;
+	Block = Cube.Object;
+	FlameMaterial = Wrapping.Object;
+	SparkMaterial = Flying.Object;
+	SmokeMaterial = Smoking.Object;
+	GlowMaterial = Glowing.Object;
+}
+
+void UKeeperBodyFire::Wrap(USkeletalMeshComponent* InBody)
+{
+	Body = InBody;
+	if (Body)
+	{
+		AddTickPrerequisiteComponent(Body);
+	}
+}
+
+void UKeeperBodyFire::Measure(FRod (&Rods)[Limbs], float Scale) const
+{
+	struct FLimb
+	{
+		const TCHAR* From;
+		const TCHAR* To;
+		/** Thickness, and how far past the second joint it reaches, as a share of its length. */
+		float Radius;
+		float Past;
+	};
+	// The bones of Tools/blender/build_creature.py.
+	static const FLimb Skeleton[Limbs] = {
+		{ TEXT("pelvis"), TEXT("chest"), 14.f, 0.f },
+		{ TEXT("chest"), TEXT("neck"), 15.f, 0.f },
+		{ TEXT("neck"), TEXT("head"), 10.f, 0.9f },
+		{ TEXT("upperarm_l"), TEXT("upperarm_r"), 8.f, 0.f },
+		{ TEXT("upperarm_l"), TEXT("forearm_l"), 6.5f, 0.f },
+		{ TEXT("forearm_l"), TEXT("hand_l"), 4.5f, 0.35f },
+		{ TEXT("upperarm_r"), TEXT("forearm_r"), 6.5f, 0.f },
+		{ TEXT("forearm_r"), TEXT("hand_r"), 4.5f, 0.35f },
+		{ TEXT("thigh_l"), TEXT("shin_l"), 8.5f, 0.f },
+		{ TEXT("shin_l"), TEXT("foot_l"), 5.5f, 0.f },
+		{ TEXT("thigh_r"), TEXT("shin_r"), 8.5f, 0.f },
+		{ TEXT("shin_r"), TEXT("foot_r"), 5.5f, 0.f },
+	};
+	for (int32 Index = 0; Index < Limbs; ++Index)
+	{
+		const FLimb& Limb = Skeleton[Index];
+		const FVector From = Body->GetSocketLocation(Limb.From);
+		const FVector To = Body->GetSocketLocation(Limb.To);
+		Rods[Index] = { From, To + (To - From) * Limb.Past, Limb.Radius * Scale };
+	}
+}
+
+void UKeeperBodyFire::Build()
+{
+	bBuilt = true;
+	AActor* Owner = GetOwner();
+	Seed = FMath::FRand();
+	Look = UMaterialInstanceDynamic::Create(FlameMaterial, this);
+	Volume = KeeperFx::Sprite(Owner, this, Block, Look);
+	for (int32 Index = 0; Index < 22; ++Index)
+	{
+		FMote& Ember = Embers.AddDefaulted_GetRef();
+		Ember.Mesh = KeeperFx::Sprite(Owner, this, Quad, SparkMaterial);
+		KeeperFx::Colour(*Ember.Mesh, FLinearColor(1.f, 0.42f, 0.08f));
+		// Not born until its turn, so they do not all leave at once.
+		Ember.Life = FMath::FRandRange(0.f, 0.9f);
+	}
+	for (int32 Index = 0; Index < 6; ++Index)
+	{
+		FMote& Puff = Puffs.AddDefaulted_GetRef();
+		Puff.Mesh = KeeperFx::Sprite(Owner, this, Block, SmokeMaterial);
+		Puff.Life = 0.4f * Index;
+	}
+	Halo = KeeperFx::Sprite(Owner, this, Quad, GlowMaterial);
+	KeeperFx::Colour(*Halo, FLinearColor(1.f, 0.36f, 0.07f));
+}
+
+void UKeeperBodyFire::Kindle(FMote& Ember, const FRod (&Rods)[Limbs], float Scale)
+{
+	const FRod& Rod = Rods[FMath::RandRange(0, Limbs - 1)];
+	Ember.bBorn = true;
+	Ember.Age = 0.f;
+	Ember.Life = FMath::FRandRange(0.45f, 1.3f);
+	Ember.Size = FMath::FRandRange(1.2f, 2.6f) * FMath::Sqrt(Scale);
+	Ember.At = FMath::Lerp(Rod.From, Rod.To, FMath::FRand()) + FMath::VRand() * Rod.Radius;
+	Ember.Velocity = FVector(FMath::FRandRange(-45.f, 45.f), FMath::FRandRange(-45.f, 45.f),
+		FMath::FRandRange(60.f, 190.f)) + Wind * 0.5f + Moving * 0.4f;
+}
+
+void UKeeperBodyFire::Breathe(FMote& Puff, const FRod (&Rods)[Limbs], float Scale)
+{
+	// Off the head and shoulders, where the flames end.
+	const FRod& Rod = Rods[FMath::RandRange(1, 3)];
+	Puff.bBorn = true;
+	Puff.Age = 0.f;
+	Puff.Life = FMath::FRandRange(2.f, 2.8f);
+	Puff.Size = FMath::FRandRange(0.85f, 1.2f) * Scale;
+	Puff.Seed = FMath::FRand();
+	Puff.At = FMath::Lerp(Rod.From, Rod.To, FMath::FRand()) + FVector(0.f, 0.f, 55.f * Scale);
+	Puff.Velocity = FVector(0.f, 0.f, FMath::FRandRange(70.f, 120.f)) + Wind * 0.7f;
+}
+
+void UKeeperBodyFire::Show(bool bShow)
+{
+	bShown = bShow;
+	Reveal(Volume, bShow);
+	for (const FMote& Ember : Embers) { Reveal(Ember.Mesh, bShow && Ember.bBorn); }
+	for (const FMote& Puff : Puffs) { Reveal(Puff.Mesh, bShow && Puff.bBorn); }
+	Reveal(Halo, bShow);
+}
+
+void UKeeperBodyFire::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	Burning = FMath::FInterpTo(Burning, Strength, DeltaTime, Strength > Burning ? 12.f : 6.f);
+	if (Burning <= 0.03f || !Body || !GetOwner() || GetOwner()->IsHidden())
+	{
+		if (bShown)
+		{
+			Show(false);
+		}
+		return;
+	}
+	const float Scale = Body->GetComponentScale().Z;
+	if (!bBuilt)
+	{
+		Build();
+	}
+	// The flames trail behind a body on the move.
+	const FVector Here = Body->GetComponentLocation();
+	const FVector Step = bShown && DeltaTime > UE_SMALL_NUMBER ? (Here - Last) / DeltaTime : FVector::ZeroVector;
+	Moving = FMath::VInterpTo(Moving, Step.GetClampedToMaxSize2D(600.f), DeltaTime, 5.f);
+	Last = Here;
+	bShown = true;
+	const KeeperFx::FView View = KeeperFx::Look(this);
+	if (!View.bValid || !Volume.IsValid() || !Look)
+	{
+		return;
+	}
+
+	FRod Rods[Limbs];
+	Measure(Rods, Scale);
+	static const FName Starts[Limbs] = { "A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11" };
+	static const FName Ends[Limbs] = { "B0", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10", "B11" };
+	FBox Round(ForceInit);
+	for (int32 Index = 0; Index < Limbs; ++Index)
+	{
+		const FRod& Rod = Rods[Index];
+		Round += Rod.From;
+		Round += Rod.To;
+		Look->SetVectorParameterValue(Starts[Index], FLinearColor(Rod.From.X, Rod.From.Y, Rod.From.Z, Rod.Radius));
+		Look->SetVectorParameterValue(Ends[Index], FLinearColor(Rod.To.X, Rod.To.Y, Rod.To.Z, 0.f));
+	}
+
+	// Room round the limbs for the flames the shader of M_Blaze grows off them: to the sides, and above.
+	const FVector2D Drift(FMath::Clamp(Moving.X / 220.f, -1.2f, 1.2f), FMath::Clamp(Moving.Y / 220.f, -1.2f, 1.2f));
+	const float Side = 38.f * Scale;
+	const float Above = Scale * (20.f + 8.f * (0.65f + 0.35f * Burning) * 3.4f * (0.6f + 0.4f * Burning) * 1.5f);
+	FVector Low = Round.Min - FVector(Side, Side, 22.f * Scale);
+	FVector High = Round.Max + FVector(Side, Side, Above);
+	// Behind it, where the trailing flames go.
+	const FVector2D Trail = Drift * Above * 0.7f;
+	Low.X -= FMath::Max(0.f, Trail.X);
+	Low.Y -= FMath::Max(0.f, Trail.Y);
+	High.X -= FMath::Min(0.f, Trail.X);
+	High.Y -= FMath::Min(0.f, Trail.Y);
+	const FVector Mid = (Low + High) * 0.5f;
+	const FVector Half = (High - Low) * 0.5f;
+	const float Fade = FMath::Min(1.f, Burning * 2.5f);
+	Look->SetVectorParameterValue(TEXT("Box"), FLinearColor(Mid.X, Mid.Y, Mid.Z, Scale));
+	Look->SetVectorParameterValue(TEXT("HalfBox"), FLinearColor(Half.X, Half.Y, Half.Z, Burning));
+	Look->SetVectorParameterValue(TEXT("Drift"), FLinearColor(Drift.X, Drift.Y, 0.f, 0.f));
+	Look->SetScalarParameterValue(TEXT("Fade"), Fade);
+	Look->SetScalarParameterValue(TEXT("Phase"), Seed);
+	Enclose(*Volume, Low, High);
+
+	const float Time = GetWorld()->GetTimeSeconds();
+	for (FMote& Ember : Embers)
+	{
+		if (!Ember.Mesh.IsValid())
+		{
+			continue;
+		}
+		Ember.Age += DeltaTime;
+		if (Ember.Age >= Ember.Life)
+		{
+			Kindle(Ember, Rods, Scale);
+		}
+		if (!Ember.bBorn)
+		{
+			continue;
+		}
+		const FVector Swirl(FMath::PerlinNoise1D(Time * 2.f + Ember.Size * 31.f),
+			FMath::PerlinNoise1D(Time * 2.f + Ember.Size * 57.f), 0.f);
+		const FVector Way = Ember.Velocity + Swirl * 90.f;
+		Ember.At += Way * DeltaTime;
+		KeeperFx::Streak(*Ember.Mesh, View, Ember.At, Way, FMath::Max(Ember.Size, Way.Size() * 0.04f), Ember.Size);
+		KeeperFx::Paint(*Ember.Mesh, 0.f, (1.f - Ember.Age / Ember.Life) * Fade, 7.f);
+	}
+
+	const FLinearColor Shade = SmokeShade(GetWorld());
+	for (FMote& Puff : Puffs)
+	{
+		if (!Puff.Mesh.IsValid())
+		{
+			continue;
+		}
+		Puff.Age += DeltaTime;
+		if (Puff.Age >= Puff.Life)
+		{
+			Breathe(Puff, Rods, Scale);
+		}
+		if (!Puff.bBorn)
+		{
+			continue;
+		}
+		Puff.At += Puff.Velocity * DeltaTime;
+		const float Along = Puff.Age / Puff.Life;
+		KeeperFx::Billow(*Puff.Mesh, Puff.At, FMath::Lerp(22.f, 85.f, Along) * Puff.Size);
+		KeeperFx::Paint(*Puff.Mesh, Puff.Age, 0.55f * Fade * FMath::Min(1.f, Along * 3.f) * (1.f - Along), 1.f, Puff.Seed);
+		KeeperFx::Colour(*Puff.Mesh, Shade);
+		KeeperFx::Under(*Puff.Mesh, FLinearColor(0.07f, 0.022f, 0.003f) * FMath::Square(1.f - Along));
+	}
+
+	if (Halo.IsValid())
+	{
+		const float Wide = 360.f * Scale * (0.7f + 0.3f * Burning);
+		KeeperFx::Face(*Halo, View, Rods[1].From, Wide, Wide);
+		KeeperFx::Paint(*Halo, 0.f, Fade, 0.06f * (0.9f + 0.1f * FMath::PerlinNoise1D(Time * 7.f)));
 	}
 }
 
@@ -345,7 +620,7 @@ AKeeperBlast::AKeeperBlast()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Fireball(TEXT("/Game/KeepersLight/Art/Effects/M_Burst.M_Burst"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Burning(TEXT("/Game/KeepersLight/Art/Effects/M_Fire.M_Fire"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Burning(TEXT("/Game/KeepersLight/Art/Effects/M_Flame.M_Flame"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Flying(TEXT("/Game/KeepersLight/Art/Effects/M_Spark.M_Spark"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Smoking(TEXT("/Game/KeepersLight/Art/Effects/M_Smoke.M_Smoke"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Glowing(TEXT("/Game/KeepersLight/Art/Effects/M_Glow.M_Glow"));
@@ -387,7 +662,8 @@ AKeeperBlast::FBit& AKeeperBlast::Add(EKind Kind, UMaterialInterface* Material, 
 	Bit.At = At;
 	Bit.Age = -Delay;
 	Bit.Life = Life;
-	Bit.Mesh = KeeperFx::Sprite(this, RootComponent, Kind == EKind::Shard ? Block : Quad, Material);
+	const bool bSolid = Kind == EKind::Shard || Kind == EKind::ShardFire || Kind == EKind::Dust || Kind == EKind::Smoke;
+	Bit.Mesh = KeeperFx::Sprite(this, RootComponent, bSolid ? Block : Quad, Material);
 	return Bit;
 }
 
@@ -590,8 +866,8 @@ void AKeeperBlast::Move(FBit& Bit, const KeeperFx::FView& View, float DeltaSecon
 		Bit.Velocity *= FMath::Exp(-3.6f * DeltaSeconds);
 		Bit.At += (Bit.Velocity + Wind * 0.4f) * DeltaSeconds;
 		const float Side = FMath::Lerp(Bit.From, Bit.To, 1.f - FMath::Square(1.f - Along));
-		KeeperFx::Face(*Mesh, View, Bit.At + FVector(0.f, 0.f, Side * 0.18f), Side, Side * 0.72f, Bit.Roll * 0.1f);
-		KeeperFx::Paint(*Mesh, static_cast<float>(Mesh->GetUniqueID() % 4), 0.75f * FMath::Square(1.f - Along));
+		KeeperFx::Billow(*Mesh, Bit.At + FVector(0.f, 0.f, Side * 0.18f), Side * 0.5f, 0.72f);
+		KeeperFx::Paint(*Mesh, Bit.Age, 0.75f * FMath::Square(1.f - Along), 1.f, Bit.Roll / UE_TWO_PI);
 		KeeperFx::Colour(*Mesh, Murk * 2.4f);
 		KeeperFx::Under(*Mesh, FLinearColor(0.5f, 0.14f, 0.02f) * FMath::Exp(-Bit.Age * 5.f));
 		break;
@@ -601,9 +877,8 @@ void AKeeperBlast::Move(FBit& Bit, const KeeperFx::FView& View, float DeltaSecon
 		Bit.Velocity.Z *= FMath::Exp(-0.45f * DeltaSeconds);
 		Bit.At += Bit.Velocity * DeltaSeconds;
 		const float Side = FMath::Lerp(Bit.From, Bit.To, FMath::Sqrt(Along));
-		KeeperFx::Face(*Mesh, View, Bit.At, Side, Side, Bit.Roll + Along * 0.9f);
-		KeeperFx::Paint(*Mesh, static_cast<float>(Mesh->GetUniqueID() % 4),
-			0.8f * FMath::Min(1.f, Bit.Age * 1.6f) * (1.f - Along));
+		KeeperFx::Billow(*Mesh, Bit.At, Side * 0.5f);
+		KeeperFx::Paint(*Mesh, Bit.Age, 0.85f * FMath::Min(1.f, Bit.Age * 1.6f) * (1.f - Along), 1.f, Bit.Roll / UE_TWO_PI);
 		KeeperFx::Colour(*Mesh, Murk * 1.3f);
 		KeeperFx::Under(*Mesh, FLinearColor(0.2f, 0.05f, 0.006f) * FMath::Exp(-Age * 1.1f));
 		break;
@@ -664,7 +939,7 @@ void AKeeperBlast::Move(FBit& Bit, const KeeperFx::FView& View, float DeltaSecon
 	{
 		const FVector Foot = Bits.IsValidIndex(Bit.Follows) ? Bits[Bit.Follows].At : Bit.At;
 		const float Side = Bit.From * (1.f - Along * 0.7f);
-		KeeperFx::Stand(*Mesh, View, Foot + FVector(0.f, 0.f, Side * 0.38f), Side, Side);
+		KeeperFx::Blaze(*Mesh, Foot, Side * 0.16f, Side * 0.8f);
 		KeeperFx::Paint(*Mesh, 0.f, FMath::Min(1.f, (1.f - Along) * 3.f), 1.1f, Bit.Roll);
 		break;
 	}

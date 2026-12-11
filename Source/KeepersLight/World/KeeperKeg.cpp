@@ -33,7 +33,7 @@ AKeeperKeg::AKeeperKeg()
 
 	Pool = CreateDefaultSubobject<UKeeperFlame>(TEXT("Pool"));
 	Pool->SetupAttachment(RootComponent);
-	Pool->Shape(190.f, 155.f, 19, 36, 7);
+	Pool->Shape(190.f, 145.f, 36);
 
 	Glare = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glare"));
 	Glare->SetupAttachment(RootComponent);

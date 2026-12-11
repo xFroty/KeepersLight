@@ -1,11 +1,16 @@
-"""Imports the fire and smoke flipbooks and builds the effect materials.
+"""Imports the explosion flipbook and the 3D noise and builds the effect materials.
 
 Run it through Tools/rebuild_art.ps1 (-Only effects rebuilds just these). Everything lands in
 /Game/KeepersLight/Art/Effects, which the script expects to find empty.
 
-The sprites are driven per particle through custom primitive data, so the game needs no dynamic
-material instances for them:
+Everything is driven through custom primitive data, so the game needs no dynamic material
+instances (the fire round a body is the exception: it is told where the bones are):
     0 frame   1 fade   2 brightness   3 phase   4-7 colour   8-11 second colour
+    12-15 shape of a volume   16-19 where it stands
+
+Sparks, glows and the explosion are flat sprites. Fire and smoke are not: a plain box only says
+which pixels to shade, and for each of them the view ray is marched through a volume that is
+computed on the spot from a block of 3D noise (Tools/make_noise.py).
 """
 import os
 import sys
@@ -60,6 +65,33 @@ def texture(name):
     return result
 
 
+def noise_block():
+    """The 64 x 64 x 64 noise as a real volume texture, made from its sheet of slices."""
+    sheet = FOLDER + "/T_NoiseSheet"
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", os.path.join(SOURCE, "vfx_noise.png"))
+    task.set_editor_property("destination_path", FOLDER)
+    task.set_editor_property("destination_name", "T_NoiseSheet")
+    task.set_editor_property("automated", True)
+    tools.import_asset_tasks([task])
+    flat = library.load_asset(sheet)
+    if flat is None:
+        raise RuntimeError("Could not import " + sheet)
+    flat.set_editor_property("srgb", False)
+    flat.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP)
+    flat.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+    library.save_loaded_asset(flat)
+    block = tools.create_asset("VT_Noise", FOLDER, unreal.VolumeTexture, unreal.VolumeTextureFactory())
+    block.set_editor_property("srgb", False)
+    # Uncompressed: block compression shows as flecks once the shaders sharpen the noise.
+    block.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP)
+    block.set_editor_property("source2d_texture", flat)
+    block.set_editor_property("source2d_tile_size_x", 64)
+    block.set_editor_property("source2d_tile_size_y", 64)
+    library.save_loaded_asset(block)
+    return block
+
+
 def data(g, name, index, default):
     return g.node(unreal.MaterialExpressionScalarParameter, parameter_name=name, default_value=default,
                   use_custom_primitive_data=True, primitive_data_index=index)
@@ -108,57 +140,311 @@ return (Fire + Smoke) * Fade * Soft;
     return g.finish()
 
 
-def fire(atlas):
-    """A looping flame. Phase staggers neighbours; Colour with alpha above zero recolours it (flares)."""
-    g = sprite("M_Fire", blend_mode=unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
-    sample = g.custom("""
-float F = frac(Time * 30.0 / 64.0 + Phase) * 64.0;
-float F0 = floor(F), F1 = fmod(F0 + 1, 64.0);
-float2 U0 = (UV + float2(fmod(F0, 8.0), floor(F0 / 8.0))) / 8.0;
-float2 U1 = (UV + float2(fmod(F1, 8.0), floor(F1 / 8.0))) / 8.0;
-return lerp(Texture2DSample(Atlas, AtlasSampler, U0), Texture2DSample(Atlas, AtlasSampler, U1), F - F0);
-""", 4, UV=g.node(unreal.MaterialExpressionTextureCoordinate), Time=g.node(unreal.MaterialExpressionTime),
-                      Phase=data(g, "Phase", 3, 0.0),
-                      Atlas=g.node(unreal.MaterialExpressionTextureObjectParameter, parameter_name="Atlas",
-                                   texture=atlas, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR))
-    soft = softness(g, 25.0, 60.0)
-    fade = data(g, "Fade", 1, 1.0)
-    colour = data_colour(g, "Colour", 4, (0.0, 0.0, 0.0))
-    recolour = data(g, "Recolour", 0, 0.0)
-    g.to(g.custom(RAMP + """
-float H = saturate(S.r * S.r * 1.1);
-float3 Dyed = Colour.rgb * H * 3.5 + H * H * H * 2.5;
-float3 Flame = lerp(Ramp.c(H), Dyed, Recolour) * Bright;
-float3 Smoke = float3(0.012, 0.01, 0.01) * (S.g + S.a * 0.3);
-return (Flame + Smoke) * Fade * Soft;
-""", 3, S=sample, Colour=colour, Recolour=recolour, Bright=data(g, "Brightness", 2, 1.0), Fade=fade, Soft=soft),
-         P.MP_EMISSIVE_COLOR)
-    # Flames barely hide what is behind them.
-    g.to(g.custom("return saturate(S.a * Fade * Soft * 0.55);", 1, S=sample, Fade=fade, Soft=soft), P.MP_OPACITY)
+def four(g, parameter):
+    """All four numbers of a vector parameter; its first output carries only three."""
+    joined = g.node(unreal.MaterialExpressionAppendVector)
+    g.link(parameter, joined, "A")
+    g.link(parameter, joined, "B", "A")
+    return joined
+
+
+def noise_object(g, block):
+    return g.node(unreal.MaterialExpressionTextureObjectParameter, parameter_name="Noise", texture=block,
+                  sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+
+
+def volume(g, code, block, **inputs):
+    """Wires a marching shader that returns premultiplied colour and opacity."""
+    inputs.update(P=g.world_position(), Camera=g.node(unreal.MaterialExpressionCameraPositionWS),
+                  SceneDepth=g.node(unreal.MaterialExpressionSceneDepth), Time=g.node(unreal.MaterialExpressionTime),
+                  Side=g.node(unreal.MaterialExpressionTwoSidedSign), Noise=noise_object(g, block))
+    march = g.custom(RAMP + HEAD + code, 4, **inputs)
+    for channels, target in ((dict(r=True, g=True, b=True, a=False), P.MP_EMISSIVE_COLOR),
+                             (dict(r=False, g=False, b=False, a=True), P.MP_OPACITY)):
+        mask = g.node(unreal.MaterialExpressionComponentMask, **channels)
+        g.link(march, mask)
+        g.to(mask, target)
     return g.finish()
 
 
-def smoke(atlas):
-    """One of four billows. Colour is the light on it, Second the glow of a fire underneath."""
-    g = sprite("M_Smoke", blend_mode=unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
-    sample = g.custom("""
-float V = floor(Variant + 0.5);
-float2 U = (UV + float2(fmod(V, 2.0), floor(V / 2.0))) / 2.0;
-return Texture2DSample(Atlas, AtlasSampler, U);
-""", 4, UV=g.node(unreal.MaterialExpressionTextureCoordinate), Variant=data(g, "Frame", 0, 0.0),
-                      Atlas=g.node(unreal.MaterialExpressionTextureObjectParameter, parameter_name="Atlas",
-                                   texture=atlas, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR))
-    soft = softness(g, 110.0, 200.0)
-    fade = data(g, "Fade", 1, 1.0)
-    g.to(g.custom("""
-float3 Lit = Colour.rgb * (S.g * 1.6 + S.a * 0.3);
-float3 Glow = Under.rgb * S.a * (1 - S.g * 0.5) * saturate(UV.y * 1.4);
-return (Lit + Glow) * Fade * Soft;
-""", 3, S=sample, UV=g.node(unreal.MaterialExpressionTextureCoordinate),
+def marched(name):
+    # Only the far side of the box is shaded, with no depth test, so that the camera may stand
+    # inside it; the march stops at the scenery by itself.
+    return sprite(name, blend_mode=unreal.BlendMode.BLEND_ALPHA_COMPOSITE, disable_depth_test=True)
+
+
+# The view ray, where the scenery cuts it off, and a dither. A whole step of dither shows as a
+# screen door on the thin parts of a flame, so it moves only a third of a step.
+HEAD = """
+if (Side > 0) return float4(0, 0, 0, 0);
+float3 D = normalize(P - Camera);
+float Behind = SceneDepth / max(dot(D, View.ViewForward), 0.05);
+float Jitter = 0.35 + 0.3 * frac(52.9829189 * frac(dot(Parameters.SvPosition.xy + View.StateFrameIndexMod8 * 5.588, float2(0.06711056, 0.00583715))));
+float3 Safe = float3(abs(D.x) < 1e-5 ? 1e-5 : D.x, abs(D.y) < 1e-5 ? 1e-5 : D.y, abs(D.z) < 1e-5 ? 1e-5 : D.z);
+"""
+
+
+def flame(block):
+    """Fire standing on a round patch of ground: a barrel's mouth, spilled spirit, a flare."""
+    g = marched("M_Flame")
+    code = """
+float Radius = Shape.x, Height = max(Shape.y, 1.0);
+float Wide = saturate((Radius - 35.0) / 90.0);
+float Wall = Radius * 1.25 + Height * 0.45;
+float Lid = Height * (1.85 + 0.5 * Wide);
+float3 O = Camera - Shape2.xyz;
+
+float3 A = (float3(-Wall, -Wall, -8.0) - O) / Safe, B = (float3(Wall, Wall, Lid) - O) / Safe;
+float3 Mn = min(A, B), Mx = max(A, B);
+float Near = max(max(Mn.x, Mn.y), max(Mn.z, 0.0)), Far = min(min(Mx.x, Mx.y), Mx.z);
+float Ca = dot(D.xy, D.xy), Cb = dot(O.xy, D.xy), Cc = dot(O.xy, O.xy) - Wall * Wall;
+float Disc = Cb * Cb - Ca * Cc;
+if (Disc <= 0.0) return float4(0, 0, 0, 0);
+Ca = max(Ca, 1e-6);
+Near = max(Near, (-Cb - sqrt(Disc)) / Ca);
+Far = min(min(Far, (-Cb + sqrt(Disc)) / Ca), Behind);
+if (Far <= Near) return float4(0, 0, 0, 0);
+
+int Count = (int)clamp(ceil((Far - Near) / (Height / 24.0)), 20.0, 64.0);
+float Step = (Far - Near) / Count;
+float3 Seed = frac(Phase * float3(7.31, 3.77, 5.13));
+float Eddy = min(Radius * 2.2 + Height * 0.25, Height * 0.95 + 15.0);
+float Rise = Time * Height * 1.5 / Eddy;
+float Tile = Eddy * 0.52;
+float Lod = max(log2(max(Step * 64.0 / Tile, 1.0)) - 1.6, 0.0);
+float Sigma = 5.0 / (Radius * 1.2 + Height * 0.12) * (1.0 - 0.15 * Wide);
+
+float3 Sum = 0;
+float Through = 1;
+[loop] for (int i = 0; i < Count && Through > 0.03; i++) {
+    float3 X = O + D * (Near + (i + Jitter) * Step);
+    float Out = length(X.xy);
+    float Edge = smoothstep(1.9, 1.2, Out / (Radius + Height * 0.12))
+        * smoothstep(Wall, Wall * 0.72, max(abs(X.x), abs(X.y))) * smoothstep(Lid, Lid * 0.68, X.z)
+        * saturate((X.z + 6.0) / 10.0);
+    if (Edge <= 0.0) continue;
+    // Turbulence pushes the flame about, more the higher it has risen.
+    float3 W = Texture3DSampleLevel(Noise, NoiseSampler, X / Eddy * float3(0.7, 0.7, 0.45) + Seed - float3(0, 0, 0.45 * Rise), 0).rgb - 0.5;
+    float3 Q = X + W * (Radius * 0.5 + Height * 0.09) * (0.25 + 1.4 * saturate(X.z / Height)) * float3(1.9, 1.9, 1.0);
+    // Slow-changing columns of different heights, so that no two moments share an outline.
+    float2 Column = Texture3DSampleLevel(Noise, NoiseSampler, float3(Q.xy / (Height * 0.9), Time * 0.33) * 0.8 + Seed * 0.37, 0).rg;
+    float Local = max(Height * (1.0 + (Column.r - 0.55) * (0.7 + 1.9 * Wide)), Height * 0.2);
+    float Up = Q.z / Local;
+    float Rim = max(Radius * (1.1 - 0.55 * saturate(Up) - 0.25 * saturate(Up - 0.6) * (1.0 - Wide)), 1.0);
+    float Core = clamp(1.0 - length(Q.xy) / Rim, -1.0, 0.75);
+    float Reach = Core * 0.75 - Up * Up * 0.62 + 0.12;
+    if (Reach < -1.25) continue;
+    float High = saturate(Up * 1.25 - 0.25);
+    float3 Qd = Q * float3(1.0, 1.0, 0.5) / Tile;
+    float4 N = Texture3DSampleLevel(Noise, NoiseSampler, Qd + Seed * 1.7 - float3(0, 0, Rise * 0.62), Lod + 1.2 * High);
+    float4 M = Texture3DSampleLevel(Noise, NoiseSampler, Qd * 2.13 + Seed * 3.1 - float3(0, 0, Rise * 1.7), Lod + 1.1 + High);
+    float Detail = N.r * 0.55 + (M.g - 0.5) * 0.25 * (1.0 - 0.8 * High) + 0.125 + N.a * 0.2;
+    // Spilled spirit burns in patches, with bare ground between.
+    float Patch = Wide > 0.0 ? Texture3DSampleLevel(Noise, NoiseSampler, float3(Q.xy / (Height * 1.5), Time * 0.12) + Seed * 0.61, 0).g : 0.62;
+    float F = Reach + (Detail - 0.52) * (1.7 + 0.8 * saturate(Up)) + (Patch - 0.62) * 2.4 * Wide;
+    float Soft = max(0.3 + 0.55 * saturate(Up), Step / (Height * 0.12));
+    float Density = smoothstep(0.0, Soft, F) * smoothstep(1.5, 0.6, Up) * Edge;
+    if (Density <= 0.001) continue;
+    float Heat = saturate(F * 0.85 + 0.42 - Up * 0.42 - 0.17 * Wide);
+    float3 Light = lerp(Ramp.c(Heat), Dye.rgb * Heat * 3.5 + Heat * Heat * Heat * 2.5, Recolour);
+    float Take = 1.0 - exp(-Density * Sigma * Step);
+    Sum += Through * Take * Light;
+    Through *= 1.0 - Take * 0.45;
+}
+return float4(Sum * Bright * (1.0 - 0.42 * Wide) * Fade, (1.0 - Through) * Fade * 0.8);
+"""
+    # Shape is the radius and the height; Shape2 the middle of the burning ground.
+    return volume(g, code, block, Shape=four(g, data_colour(g, "Shape", 12, (20.0, 100.0, 0.0))),
+                  Shape2=data_colour(g, "Base", 16, (0.0, 0.0, 0.0)),
+                  Dye=data_colour(g, "Colour", 4, (0.0, 0.0, 0.0)), Recolour=data(g, "Recolour", 0, 0.0),
+                  Fade=data(g, "Fade", 1, 1.0), Bright=data(g, "Brightness", 2, 1.0), Phase=data(g, "Phase", 3, 0.0))
+
+
+BONES = 12
+
+
+def blaze(block):
+    """Fire wrapped round a body. The game hands it the bones as capsules: A is one end and the
+    thickness, B the other end."""
+    g = marched("M_Blaze")
+    code = """
+float3 Mid = Box.xyz, Half = HalfBox.xyz;
+float Scale = Box.w, Vigour = HalfBox.w;
+float3 O = Camera - Mid;
+float3 A = (-Half - O) / Safe, B = (Half - O) / Safe;
+float3 Mn = min(A, B), Mx = max(A, B);
+float Near = max(max(Mn.x, Mn.y), max(Mn.z, 0.0)), Far = min(min(min(Mx.x, Mx.y), Mx.z), Behind);
+if (Far <= Near) return float4(0, 0, 0, 0);
+
+float4 CA[BONES] = { LIST_A };
+float3 CB[BONES] = { LIST_B };
+float Thick = 8.0 * Scale * (0.65 + 0.35 * Vigour);
+float Stretch = 3.4 * (0.6 + 0.4 * Vigour);
+float Eddy = 62.0 * Scale;
+float Rise = Time * 150.0 * Scale / Eddy;
+float Tile = Eddy * 0.62;
+float Wide = 8.0 * Scale;
+
+int Count = (int)clamp(ceil((Far - Near) / (4.0 * Scale)), 16.0, 56.0);
+float Step = (Far - Near) / Count;
+float Lod = max(log2(max(Step * 64.0 / Tile, 1.0)) - 1.6, 0.0);
+float3 Seed = frac(Phase * float3(7.31, 3.77, 5.13));
+
+float3 Sum = 0;
+float Through = 1;
+[loop] for (int i = 0; i < Count && Through > 0.05; i++) {
+    float3 X = Camera + D * (Near + (i + Jitter) * Step);
+    float3 Room = Half - abs(X - Mid);
+    float Edge = saturate(min(Room.x, Room.y) / Wide) * saturate(Room.z / (Half.z * 0.18));
+    float3 W = Texture3DSampleLevel(Noise, NoiseSampler, X / Eddy * float3(0.9, 0.9, 0.6) + Seed - float3(0, 0, 0.5 * Rise), 0).rgb - 0.5;
+    float3 Q = X + W * float3(15.0, 15.0, 12.0) * Scale;
+    // How deep inside the flame of the nearest limb, and how far above that limb.
+    float Best = -9.0, Over = 0.0;
+    [loop] for (int k = 0; k < BONES; k++) {
+        float3 From = CA[k].xyz, Along = CB[k] - From;
+        float3 V = Q - (From + Along * saturate(dot(Q - From, Along) / max(dot(Along, Along), 0.01)));
+        float Above = max(V.z, 0.0);
+        V.xy += Drift.xy * Above;
+        if (V.z > 0.0) V.z /= Stretch;
+        float E = 1.0 - (length(V) - CA[k].w) / Thick;
+        if (E > Best) { Best = E; Over = Above / (Thick * Stretch); }
+    }
+    // Step over the empty air round the body.
+    if (Best <= -0.25) { i += (int)((-0.25 - Best) * Thick * 0.5 / Step); continue; }
+    if (Edge <= 0.0) continue;
+    float High = saturate(Over * 1.2);
+    float3 Qd = Q * float3(1.0, 1.0, 0.42) / Tile;
+    float4 N = Texture3DSampleLevel(Noise, NoiseSampler, Qd + Seed * 1.7 - float3(0, 0, Rise * 0.9), Lod + 0.7 * High);
+    float4 M = Texture3DSampleLevel(Noise, NoiseSampler, Qd * 2.2 + Seed * 3.1 - float3(0, 0, Rise * 2.2), Lod + 0.8 + 0.8 * High);
+    float Detail = N.r * 0.55 + M.g * 0.3 + N.a * 0.15;
+    float F = min(Best, 1.0) * 0.45 + (Detail - 0.64 + 0.04 * (Vigour - 1.0)) * 3.1 - Over * 0.2;
+    // Thin where it lies on the skin, so that the drowned still shows; full where it has risen off.
+    float Density = smoothstep(0.0, 0.42, F) * smoothstep(-0.25, 0.45, Best) * (0.38 + 0.62 * smoothstep(0.03, 0.4, Over)) * Edge;
+    if (Density <= 0.001) continue;
+    float Heat = saturate(F * 0.7 + 0.37 - Over * 0.16);
+    float Take = 1.0 - exp(-Density * 0.075 / Scale * Step);
+    Sum += Through * Take * Ramp.c(Heat);
+    Through *= 1.0 - Take * 0.45;
+}
+return float4(Sum * Bright * Fade, (1.0 - Through) * Fade * 0.7);
+""".replace("BONES", str(BONES))
+    code = code.replace("LIST_A", ", ".join("A%d" % i for i in range(BONES)))
+    code = code.replace("LIST_B", ", ".join("B%d" % i for i in range(BONES)))
+    bones = {}
+    for i in range(BONES):
+        bones["A%d" % i] = four(g, g.vector("A%d" % i, (0.0, 0.0, 0.0)))
+        bones["B%d" % i] = g.vector("B%d" % i, (0.0, 0.0, 0.0))
+    return volume(g, code, block, Box=four(g, g.vector("Box", (0.0, 0.0, 0.0))),
+                  HalfBox=four(g, g.vector("HalfBox", (100.0, 100.0, 150.0))), Drift=g.vector("Drift", (0.0, 0.0, 0.0)),
+                  Fade=g.scalar("Fade", 1.0), Bright=g.scalar("Brightness", 1.0), Phase=g.scalar("Phase", 0.0), **bones)
+
+
+def plume(block):
+    """The column of smoke over a fire that stays put, leaning with the wind and spreading as it
+    climbs. Colour is the light from the sky, Second the glow of the fire underneath."""
+    g = marched("M_Plume")
+    code = """
+float Foot = Shape.x, Tall = max(Shape.y, 1.0);
+float2 Lean = Shape.zw;
+float Spread = 0.2;
+float3 O = Camera - Base.xyz;
+float Top = Foot + Spread * Tall;
+float3 Lo = float3(min(0.0, Lean.x * Tall) - Top * 1.35, min(0.0, Lean.y * Tall) - Top * 1.35, 0.0);
+float3 Hi = float3(max(0.0, Lean.x * Tall) + Top * 1.35, max(0.0, Lean.y * Tall) + Top * 1.35, Tall);
+float3 A = (Lo - O) / Safe, B = (Hi - O) / Safe;
+float3 Mn = min(A, B), Mx = max(A, B);
+float Near = max(max(Mn.x, Mn.y), max(Mn.z, 0.0)), Far = min(min(min(Mx.x, Mx.y), Mx.z), Behind);
+if (Far <= Near) return float4(0, 0, 0, 0);
+
+const int Count = 28;
+float Step = (Far - Near) / Count;
+float3 Seed = frac(Phase * float3(7.31, 3.77, 5.13));
+float3 Sky = normalize(float3(0.63, -0.53, 1.0));
+float3 Sum = 0;
+float Through = 1;
+[loop] for (int i = 0; i < Count && Through > 0.05; i++) {
+    float3 X = O + D * (Near + (i + Jitter) * Step);
+    float Z = X.z;
+    float Wide = Foot + Spread * Z;
+    float2 Off = (X.xy - Lean * Z) / Wide;
+    if (dot(Off, Off) > 2.6 || Z < 0.0) continue;
+    // Measured in the column's own width, so the billows grow as they rise.
+    float Climb = log(1.0 + Spread * Z / Foot) / Spread;
+    float3 Q = float3(Off, Climb - Time * 1.15) * 0.34 + Seed;
+    float3 W = Texture3DSampleLevel(Noise, NoiseSampler, Q * 0.6 - float3(0, 0, Time * 0.04), 1).rgb - 0.5;
+    Q += W * 0.35;
+    float4 N = Texture3DSampleLevel(Noise, NoiseSampler, Q, 0.5);
+    float Shell = 1.0 - length(Off + W.xy * 0.9);
+    float Lumps = (N.a - 0.52) * 1.9 + (N.r - 0.5) * 0.9;
+    float Ends = smoothstep(0.0, Tall * 0.12, Z) * smoothstep(Tall, Tall * 0.35, Z);
+    float Density = smoothstep(0.0, 0.55, Shell + Lumps - 0.1) * Ends;
+    if (Density <= 0.002) continue;
+    float4 Lit = Texture3DSampleLevel(Noise, NoiseSampler, Q + Sky * float3(0.16, 0.16, 0.1), 1.5);
+    float Open = saturate(0.55 - (Lit.a - 0.5) * 2.2 - (Lit.r - 0.5));
+    float3 Shade = Colour.rgb * (0.35 + 1.5 * Open)
+        + Under.rgb * exp(-Z / (Tall * 0.17)) * (1.2 - Open);
+    float Take = 1.0 - exp(-Density * Step / Wide * 1.35);
+    Sum += Through * Take * Shade;
+    Through *= 1.0 - Take;
+}
+return float4(Sum * Fade, (1.0 - Through) * Fade);
+"""
+    # Shape is the width at the foot, the height and the lean with the wind.
+    return volume(g, code, block, Shape=four(g, data_colour(g, "Shape", 12, (30.0, 400.0, 0.4))),
+                  Base=data_colour(g, "Base", 16, (0.0, 0.0, 0.0)),
                   Colour=data_colour(g, "Colour", 4, (0.05, 0.05, 0.055)),
-                  Under=data_colour(g, "Second", 8, (0.0, 0.0, 0.0)), Fade=fade, Soft=soft), P.MP_EMISSIVE_COLOR)
-    g.to(g.custom("return saturate(S.a * Fade * Soft);", 1, S=sample, Fade=fade, Soft=soft), P.MP_OPACITY)
-    return g.finish()
+                  Under=data_colour(g, "Second", 8, (0.0, 0.0, 0.0)), Fade=data(g, "Fade", 1, 1.0),
+                  Phase=data(g, "Phase", 3, 0.0))
+
+
+def smoke(block):
+    """One billow of smoke or dust: a lumpy ball that churns as it ages. Colour is the light on
+    it, Second the glow of a fire underneath."""
+    g = marched("M_Smoke")
+    code = """
+float Radius = max(Shape.x, 1.0), Squash = max(Shape.y, 0.05);
+float3 O = Camera - Shape2.xyz;
+float3 Flat = float3(1.0, 1.0, 1.0 / Squash);
+float3 So = O * Flat, Sd = D * Flat;
+float A = dot(Sd, Sd), B = dot(So, Sd), C = dot(So, So) - Radius * Radius;
+float Disc = B * B - A * C;
+if (Disc <= 0.0) return float4(0, 0, 0, 0);
+float Near = max((-B - sqrt(Disc)) / A, 0.0), Far = min((-B + sqrt(Disc)) / A, Behind);
+if (Far <= Near) return float4(0, 0, 0, 0);
+
+const int Count = 14;
+float Step = (Far - Near) / Count;
+float3 Seed = frac(Phase * float3(7.31, 3.77, 5.13));
+float3 Sky = normalize(float3(0.63, -0.53, 1.0));
+float3 Sum = 0;
+float Through = 1;
+[loop] for (int i = 0; i < Count && Through > 0.05; i++) {
+    float3 U = (So + Sd * (Near + (i + Jitter) * Step)) / Radius;
+    float3 Q = U * 0.36 + Seed - float3(0, 0, Age * 0.09);
+    float3 W = Texture3DSampleLevel(Noise, NoiseSampler, Q * 0.7 + Age * 0.025, 1).rgb - 0.5;
+    float4 N = Texture3DSampleLevel(Noise, NoiseSampler, Q + W * 0.3, 0.5);
+    float Round = 1.0 - length(U + W * 0.55);
+    float Density = smoothstep(0.0, 0.45, Round * 1.15 + (N.a - 0.55) * 1.7 + (N.r - 0.5) * 0.9)
+        * saturate((1.0 - length(U)) * 3.5);
+    if (Density <= 0.002) continue;
+    float4 Lit = Texture3DSampleLevel(Noise, NoiseSampler, Q + W * 0.3 + Sky * 0.12, 1.5);
+    float Open = saturate(0.5 - (Lit.a - 0.52) * 2.4 - (Lit.r - 0.5) + U.z * 0.25);
+    float3 Shade = Colour.rgb * (0.35 + 1.5 * Open)
+        + Under.rgb * saturate(0.6 - U.z * 0.8) * (1.25 - Open);
+    float Take = 1.0 - exp(-Density * Step * sqrt(A) / Radius * 2.6);
+    Sum += Through * Take * Shade;
+    Through *= 1.0 - Take;
+}
+// Thins away before the camera walks into it.
+float Close = saturate((length(O) - Radius * 0.35) / (Radius * 0.9 + 60.0));
+return float4(Sum * Fade * Close, (1.0 - Through) * Fade * Close);
+"""
+    # Shape is the radius and how flat the ball is; Shape2 its middle.
+    return volume(g, code, block, Shape=four(g, data_colour(g, "Shape", 12, (100.0, 1.0, 0.0))),
+                  Shape2=data_colour(g, "Base", 16, (0.0, 0.0, 0.0)), Age=data(g, "Frame", 0, 0.0),
+                  Colour=data_colour(g, "Colour", 4, (0.05, 0.05, 0.055)),
+                  Under=data_colour(g, "Second", 8, (0.0, 0.0, 0.0)), Fade=data(g, "Fade", 1, 1.0),
+                  Phase=data(g, "Phase", 3, 0.0))
 
 
 def spark():
@@ -370,10 +656,12 @@ return Colour + (Stars * saturate(1 - Storm * 1.6) + Moon * saturate(1 - Storm *
 def main():
     if library.does_directory_exist(FOLDER) and library.list_assets(FOLDER):
         raise RuntimeError("Effects are still there; run Tools/rebuild_art.ps1")
-    atlases = {name: texture(name) for name in ("Explosion", "Fire", "Puffs")}
-    burst(atlases["Explosion"])
-    fire(atlases["Fire"])
-    smoke(atlases["Puffs"])
+    burst(texture("Explosion"))
+    block = noise_block()
+    flame(block)
+    blaze(block)
+    plume(block)
+    smoke(block)
     spark()
     glow()
     scorch()
