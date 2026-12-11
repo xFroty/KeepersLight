@@ -122,7 +122,7 @@ AKeeperVessel::AKeeperVessel()
 		UKeeperFlame* Flame = CreateDefaultSubobject<UKeeperFlame>(*FString::Printf(TEXT("Flame%d"), Index));
 		Flame->SetupAttachment(RootComponent);
 		Flame->SetRelativeLocation(Places[Index] + FVector(0.f, 0.f, 90.f));
-		Flame->Shape(60.f, 200.f, 5, 12, 3);
+		Flame->Shape(60.f, 200.f, 12);
 		Flames.Add(Flame);
 	}
 }
