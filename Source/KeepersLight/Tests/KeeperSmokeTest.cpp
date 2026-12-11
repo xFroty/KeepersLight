@@ -92,7 +92,13 @@ void UKeeperSmokeTest::BuildSteps()
 {
 	if (IsLoseRun())
 	{
-		Add(2.f, [this] { GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bVessels = false; State()->SkipPhase(); Stand(DarkSpot); });
+		Add(2.f, [this]
+		{
+			GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bVessels = false;
+			GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bWreck = false;
+			State()->SkipPhase();
+			Stand(DarkSpot);
+		});
 		Add(70.f, [this]
 		{
 			Check(State()->GetOutcome() == EKeeperOutcome::Lost, TEXT("Standing in the dark ends the run"));
@@ -115,9 +121,10 @@ void UKeeperSmokeTest::BuildSteps()
 		Check(FindAll<AKeeperKeg>(GetWorld()).Num() == 6, TEXT("The map has the kegs"));
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStormDamage = false;
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bDares = false;
-		// It has a check of its own, KeeperStalkerCheck.
+		// The stalker, the vessels and the tide each have a check of their own.
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStalker = false;
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bVessels = false;
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bWreck = false;
 		Shot(TEXT("day"));
 	});
 

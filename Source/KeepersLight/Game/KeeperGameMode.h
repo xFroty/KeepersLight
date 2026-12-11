@@ -46,6 +46,8 @@ public:
 	AKeeperCreature* SpawnCreature(EKeeperBreed Breed, const FVector& At);
 	/** A few more rise round a spot. */
 	void CallUp(EKeeperBreed Breed, int32 Count, const FVector& Round);
+	/** Sends one back into the sea before its time, unburned. */
+	void Withdraw(AKeeperCreature& Creature);
 
 	/** Does one piece of storm damage now. */
 	void Strike(EKeeperStormEvent Event);
@@ -60,6 +62,8 @@ public:
 	bool bStalker = true;
 	/** Vessels calling from the water; see AKeeperVesselWatch. */
 	bool bVessels = true;
+	/** The low tide and the wreck it uncovers. */
+	bool bWreck = true;
 
 	/** Distance from the island's centre at which creatures come ashore. */
 	UPROPERTY(EditAnywhere, Category = "Night")

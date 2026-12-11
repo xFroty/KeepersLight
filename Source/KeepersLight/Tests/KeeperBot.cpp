@@ -431,6 +431,8 @@ void UKeeperBot::Tick(float DeltaSeconds)
 	}
 	if (!State->HasStarted())
 	{
+		// It never walks out to the wreck, and its balance figures should not shift with the tide.
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bWreck = false;
 		State->StartRun();
 		return;
 	}

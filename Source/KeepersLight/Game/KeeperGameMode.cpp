@@ -13,7 +13,9 @@
 #include "World/KeeperLampWheel.h"
 #include "World/KeeperShip.h"
 #include "World/KeeperVesselWatch.h"
+#include "World/KeeperWreck.h"
 #include "Player/KeeperSettings.h"
+#include "Rules/KeeperTide.h"
 
 namespace
 {
@@ -88,6 +90,8 @@ void AKeeperGameMode::StartPlay()
 	}
 	GetWorld()->SpawnActor<AKeeperLampWheel>();
 	GetWorld()->SpawnActor<AKeeperVesselWatch>();
+	// It runs the low tide by itself, from the clock.
+	GetWorld()->SpawnActor<AKeeperWreck>(FVector::ZeroVector, FRotator(0.f, KeeperTideRules::Bearing, 0.f));
 }
 
 void AKeeperGameMode::HandlePhase(EKeeperPhase Phase)
@@ -323,6 +327,12 @@ void AKeeperGameMode::CallUp(EKeeperBreed Breed, int32 Count, const FVector& Rou
 		const FVector Off = FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * 260.f;
 		SpawnCreature(Breed, FVector(Round.X + Off.X, Round.Y + Off.Y, Round.Z));
 	}
+}
+
+void AKeeperGameMode::Withdraw(AKeeperCreature& Creature)
+{
+	Creatures.Remove(&Creature);
+	Creature.Retreat();
 }
 
 AKeeperCreature* AKeeperGameMode::GetCaptain() const
