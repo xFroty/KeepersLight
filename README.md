@@ -26,8 +26,8 @@ The program is not code-signed, so Windows may warn that its publisher is unknow
 
 - **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires. At the workbench in the shed, one scrap and one can of fuel make three flares. Done early? The radio lets you rest until dusk.
 - **Night.** The drowned come ashore in waves, and the game says from which side. They will not step into light, but they will not wait for ever either: keep one waiting and it rushes you. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes. And one of them does not burn: it moves only in the dark, so keep your light on it.
-- **The calls.** Now and then at night the radio brings a vessel in distress. Some are boats. Some only show lamps. See below.
-- **Low water.** In the middle of each night the tide draws out and a bar of sand stands up from the east shore, beside the pier, to the wreck of the *Constance*. Her sea chest, once a night, holds flares (or fuel, if your pockets are full of them) and one more upgrade. It is dark out there, and the drowned stir when you come near. The radio warns you before the water returns: stay too long, or step off the sand into the sea, and it hurts you and throws you back up the beach.
+- **The calls.** Now and then at night the radio brings a vessel in distress. Some are boats. Some only look like one. See below.
+- **Low water.** In the middle of each night the tide draws out and a bar of sand stands up from the east shore, beside the pier, to the wreck of the *Constance*. Her sea chest, once a night, holds flares (or fuel, if your pockets are full of them) and one more upgrade. It is dark out there, and the drowned stir when you come near. The radio warns you before the water returns: stay too long, or step off the sand into the sea, and it hurts you and throws you back up the beach. With the tide in there is no going aboard: try it from the end of the pier or by any other way and the sea puts you back on the beach.
 - **Dawn.** Something washes up: pick one of three upgrades (a wider lens, thicker oilskin, more flares and so on).
 - **Survive three nights.** Each one is worse than the last, and something much bigger comes on the third.
 
@@ -35,7 +35,7 @@ The program is not code-signed, so Windows may warn that its publisher is unknow
 
 Press E at the tower door to take the lamp while the generator powers it. You look out from the gallery and the mouse turns the lamp, all the way round; your body stays at the door, and a blow there throws you off. E lets go.
 
-A call comes once on the first night and twice on the others, and waits forty seconds. From the island every vessel is three lamps on the water. Hold the light on it for two seconds to see the truth: a real boat has a hull that takes the light and a sailor waving a lantern, a false one is lamps over empty water with the drowned standing under them. Then decide.
+A call comes once on the first night and twice on the others, and waits forty seconds. From the island every vessel is a dark boat showing three lamps. Hold the light on it for two seconds to see the truth: a real boat stays, with a sailor waving a lantern; a false one's hull comes to nothing, leaving its lamps over empty water with the drowned standing under them. Then decide.
 
 | | Real boat | False lamps |
 |---|---|---|
@@ -61,7 +61,7 @@ Dark from a burnt-out lamp counts against the ship like any other.
 | Skitter | Small, quick, frail, comes in packs |
 | Brute | Does not care about the light. Goes for the generator |
 | The Captain | The third night. Goes for the breaker and calls others up |
-| The one that does not burn | There is only one. Any light stops it dead, and nothing hurts it. In the dark it walks at you and does not stop. Its blow is the heaviest there is; then it goes back to the sea, and after the first night it comes again |
+| The one that does not burn | There is only one. Any light stops it dead, and nothing hurts it. In the dark it walks at you and does not stop. Your torch holds it for as long as you keep it on; a fire or a lamp left standing holds it only for a few seconds, then it goes under and comes up somewhere else. Its blow is the heaviest there is; then it goes back to the sea, and after the first night it comes again |
 
 | Key | Action |
 |---|---|
