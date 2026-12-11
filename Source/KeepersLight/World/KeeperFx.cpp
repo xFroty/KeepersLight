@@ -305,7 +305,7 @@ void UKeeperFlame::TickComponent(float DeltaTime, ELevelTick TickType, FActorCom
 	if (Fire.IsValid())
 	{
 		KeeperFx::Blaze(*Fire, Base, Radius, Tall);
-		KeeperFx::Paint(*Fire, bDyed ? 1.f : 0.f, Fade, bDyed ? 1.7f : 1.05f, Seed);
+		KeeperFx::Paint(*Fire, bDyed ? 1.f : 0.f, Fade, bDyed ? 1.7f : 0.84f, Seed);
 	}
 
 	for (FMote& Ember : Embers)

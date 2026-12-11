@@ -209,8 +209,17 @@ int Count = (int)clamp(ceil((Far - Near) / (Height / 24.0)), 20.0, 64.0);
 float Step = (Far - Near) / Count;
 float3 Seed = frac(Phase * float3(7.31, 3.77, 5.13));
 float Eddy = min(Radius * 2.2 + Height * 0.25, Height * 0.95 + 15.0);
-float Rise = Time * Height * 0.7 / Eddy;
 float Tile = Eddy * 0.52;
+// Hot gas leaves the fuel slowly and speeds up as it climbs, so all of the noise is carried
+// along a squeezed height: tight and calm at the foot, drawn out and quick at the tips.
+float Lift = max(Height * lerp(0.35, 1.1, Wide), 1.0);
+float Carry = Time * Height * 0.58;
+// And a fire breathes: a bulge leaves the fuel, climbs and pinches off, 1.5 / sqrt(width in
+// metres) times a second. A flare is a jet and does not.
+float Rate = 1.5 / sqrt(max(Radius * 2.0 + Height * 0.1, 10.0) / 100.0);
+float Breath = 1.0 - Recolour;
+// No fire keeps strict time: the breaths come a little early or late.
+float Stray = (Texture3DSampleLevel(Noise, NoiseSampler, float3(0.31, 0.57, Time * 0.16) + Seed * 0.8, 0).g - 0.5) * 1.1;
 float Lod = max(log2(max(Step * 64.0 / Tile, 1.0)) - 1.6, 0.0);
 float Sigma = 5.0 / (Radius * 1.2 + Height * 0.12) * (1.0 - 0.15 * Wide);
 
@@ -223,31 +232,38 @@ float Through = 1;
         * smoothstep(Wall, Wall * 0.72, max(abs(X.x), abs(X.y))) * smoothstep(Lid, Lid * 0.68, X.z)
         * saturate((X.z + 6.0) / 10.0);
     if (Edge <= 0.0) continue;
-    // Turbulence pushes the flame about, more the higher it has risen.
-    float3 W = Texture3DSampleLevel(Noise, NoiseSampler, X / Eddy * float3(0.7, 0.7, 0.45) + Seed - float3(0, 0, 0.45 * Rise), 0).rgb - 0.5;
-    float3 Q = X + W * (Radius * 0.5 + Height * 0.09) * (0.25 + 1.4 * saturate(X.z / Height)) * float3(1.9, 1.9, 1.0);
+    float Flow = 2.0 * Lift * sqrt(max(X.z, 0.0) / Lift + 0.55) - Carry;
+    // Turbulence pushes the flame about, hardly at all at the fuel and more the higher it has risen.
+    // Sideways far more than up and down, or the whole of it bobs like jelly.
+    float3 W = Texture3DSampleLevel(Noise, NoiseSampler, float3(X.xy * 0.7, Flow * 0.45) / Eddy + Seed, 0).rgb - 0.5;
+    float3 Q = X + W * (Radius * 0.5 + Height * 0.09) * (0.06 + 1.55 * saturate(X.z / Height)) * float3(1.9, 1.9, lerp(0.35, 1.1, Wide));
     // Slow-changing columns of different heights, so that no two moments share an outline.
-    float2 Column = Texture3DSampleLevel(Noise, NoiseSampler, float3(Q.xy / (Height * 0.9), Time * 0.15) * 0.8 + Seed * 0.37, 0).rg;
-    float Local = max(Height * (1.0 + (Column.r - 0.55) * (0.7 + 1.9 * Wide)), Height * 0.2);
+    float2 Column = Texture3DSampleLevel(Noise, NoiseSampler, float3(lerp(X.xy, Q.xy, Wide) / (Height * 0.9), Time * 0.15) * 0.8 + Seed * 0.37, 0).rg;
+    float Local = max(Height * (1.0 + (Column.r - 0.55) * (0.35 + 2.2 * Wide)), Height * 0.2);
     float Up = Q.z / Local;
-    float Rim = max(Radius * (1.1 - 0.55 * saturate(Up) - 0.25 * saturate(Up - 0.6) * (1.0 - Wide)), 1.0);
+    // The breath rides up with the gas, a little out of step from one side to the other.
+    float Pulse = sin(6.2832 * (Flow * Rate / (Height * 0.58) + Stray + (Column.g - 0.5) * (0.9 + 3.0 * Wide))) * Breath;
+    float Rim = max(Radius * (1.1 - 0.55 * saturate(Up) - 0.25 * saturate(Up - 0.6) * (1.0 - Wide))
+        * (1.0 + 0.17 * Pulse * saturate(Up * 2.5)), 1.0);
     float Core = clamp(1.0 - length(Q.xy) / Rim, -1.0, 0.75);
-    float Reach = Core * 0.75 - Up * Up * 0.62 + 0.12;
+    // Up high only the crests stay alight, so tongues break off and burn out as they go.
+    float Reach = Core * 0.75 - Up * Up * 0.62 + 0.12 + lerp(0.34, 0.2, Wide) * Pulse * saturate(Up * 1.7 - 0.25);
     if (Reach < -1.25) continue;
     float High = saturate(Up * 1.25 - 0.25);
-    float3 Qd = Q * float3(1.0, 1.0, 0.5) / Tile;
-    float4 N = Texture3DSampleLevel(Noise, NoiseSampler, Qd + Seed * 1.7 - float3(0, 0, Rise * 0.62), Lod + 1.2 * High);
-    float4 M = Texture3DSampleLevel(Noise, NoiseSampler, Qd * 2.13 + Seed * 3.1 - float3(0, 0, Rise * 1.7), Lod + 1.1 + High);
-    float Detail = N.r * 0.55 + (M.g - 0.5) * 0.25 * (1.0 - 0.8 * High) + 0.125 + N.a * 0.2;
+    float3 Qd = float3(Q.xy, (2.0 * Lift * sqrt(max(Q.z, 0.0) / Lift + 0.55) - Carry) * 0.45) / Tile;
+    float4 N = Texture3DSampleLevel(Noise, NoiseSampler, Qd + Seed * 1.7 + float3(Time * 0.07, 0, 0), Lod + 1.2 * High);
+    float4 M = Texture3DSampleLevel(Noise, NoiseSampler, Qd * 2.13 + Seed * 3.1 - float3(0, Time * 0.05, Time * 0.1), Lod + 1.1 + High);
+    float Detail = N.r * 0.55 + (M.g - 0.5) * 0.28 * (1.0 - 0.7 * High) + 0.125 + N.a * 0.2;
     // Spilled spirit burns in patches, with bare ground between.
     float Patch = Wide > 0.0 ? Texture3DSampleLevel(Noise, NoiseSampler, float3(Q.xy / (Height * 1.5), Time * 0.06) + Seed * 0.61, 0).g : 0.62;
-    float F = Reach + (Detail - 0.52) * (1.7 + 0.8 * saturate(Up)) + (Patch - 0.62) * 2.4 * Wide;
+    float F = Reach + (Detail - 0.52) * (lerp(2.05, 1.65, Wide) + 0.8 * saturate(Up)) + (Patch - 0.62) * 2.4 * Wide;
     float Soft = max(0.3 + 0.55 * saturate(Up), Step / (Height * 0.12));
     // A small fire comes out of a mouth: down low it must not bulge past it and hang in front of a barrel.
     float Neck = Radius * 1.3 + max(X.z, 0.0) * 0.7;
     float Density = smoothstep(0.0, Soft, F) * smoothstep(1.5, 0.6, Up) * Edge * max(saturate((Neck - Out) / (Radius * 0.35)), Wide);
     if (Density <= 0.001) continue;
-    float Heat = saturate(F * 0.85 + 0.42 - Up * 0.42 - 0.17 * Wide);
+    // Streaks of cooler gas ride up through the bright heart, or it would stand there like a lamp.
+    float Heat = saturate(lerp(F * 0.62 + 0.4 + (Detail - 0.56) * 0.95, F * 0.85 + 0.43, Wide) - Up * 0.4 - 0.15 * Wide);
     float3 Light = lerp(Ramp.c(Heat), Dye.rgb * Heat * 3.5 + Heat * Heat * Heat * 2.5, Recolour);
     float Take = 1.0 - exp(-Density * Sigma * Step);
     Sum += Through * Take * Light;
@@ -283,7 +299,7 @@ float3 CB[BONES] = { LIST_B };
 float Thick = 8.0 * Scale * (0.65 + 0.35 * Vigour);
 float Stretch = 3.4 * (0.6 + 0.4 * Vigour);
 float Eddy = 62.0 * Scale;
-float Rise = Time * 70.0 * Scale / Eddy;
+float Rise = Time * 105.0 * Scale / Eddy;
 float Tile = Eddy * 0.62;
 float Wide = 8.0 * Scale;
 
@@ -315,11 +331,13 @@ float Through = 1;
     if (Best <= -0.25) { i += (int)((-0.25 - Best) * Thick * 0.5 / Step); continue; }
     if (Edge <= 0.0) continue;
     float High = saturate(Over * 1.2);
-    float3 Qd = Q * float3(1.0, 1.0, 0.42) / Tile;
-    float4 N = Texture3DSampleLevel(Noise, NoiseSampler, Qd + Seed * 1.7 - float3(0, 0, Rise * 0.9), Lod + 0.7 * High);
-    float4 M = Texture3DSampleLevel(Noise, NoiseSampler, Qd * 2.2 + Seed * 3.1 - float3(0, 0, Rise * 2.2), Lod + 0.8 + 0.8 * High);
+    float3 Qd = Q * float3(1.0, 1.0, 0.32) / Tile;
+    float4 N = Texture3DSampleLevel(Noise, NoiseSampler, Qd + Seed * 1.7 - float3(0, 0, Rise * 0.7), Lod + 0.7 * High);
+    float4 M = Texture3DSampleLevel(Noise, NoiseSampler, Qd * 2.2 + Seed * 3.1 - float3(0, 0, Rise * 1.7), Lod + 0.8 + 0.8 * High);
     float Detail = N.r * 0.55 + M.g * 0.3 + N.a * 0.15;
-    float F = min(Best, 1.0) * 0.45 + (Detail - 0.64 + 0.04 * (Vigour - 1.0)) * 3.1 - Over * 0.2;
+    // Tongues lick up off the limbs and pinch off, about three times a second.
+    float Pulse = sin(6.2832 * ((Q.z - Time * 130.0 * Scale) / (48.0 * Scale) + (Detail - 0.6) * 2.0));
+    float F = min(Best, 1.0) * 0.45 + (Detail - 0.64 + 0.04 * (Vigour - 1.0)) * 3.1 - Over * 0.2 + 0.42 * Pulse * saturate(Over * 2.0);
     // Thin where it lies on the skin, so that the drowned still shows; full where it has risen off.
     float Density = smoothstep(0.0, 0.42, F) * smoothstep(-0.25, 0.45, Best) * (0.38 + 0.62 * smoothstep(0.03, 0.4, Over)) * Edge;
     if (Density <= 0.001) continue;
