@@ -104,6 +104,12 @@ void UKeeperTour::Tick(float DeltaSeconds)
 	{
 		GpuMs += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
 		++GpuFrames;
+		// -KeeperProfileGpu writes where the time of one frame went into the log, once at every stop.
+		if (GpuFrames == 3 && FParse::Param(FCommandLine::Get(), TEXT("KeeperProfileGpu")))
+		{
+			UE_LOG(LogKeepersLight, Display, TEXT("PROFILE %s"), *Stops[Next].Name);
+			GEngine->Exec(GetWorld(), TEXT("ProfileGPU"));
+		}
 	}
 	if (bArrived && Waited >= Settle + Stops[Next].Linger)
 	{
