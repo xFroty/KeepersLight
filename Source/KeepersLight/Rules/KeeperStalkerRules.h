@@ -9,6 +9,11 @@ namespace KeeperStalkerRules
 	constexpr float ReturnSoonest = 25.f;
 	constexpr float ReturnLatest = 40.f;
 
+	/** How long a light that is not the torch holds it before it gives that way up, and how long it stays under then. */
+	constexpr float Patience = 6.f;
+	constexpr float AwaySoonest = 12.f;
+	constexpr float AwayLatest = 20.f;
+
 	/** Share of the night at which it first comes ashore: half way on the first, early after that. */
 	inline float ArrivesAt(int32 Night)
 	{

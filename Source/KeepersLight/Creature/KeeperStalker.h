@@ -53,7 +53,9 @@ private:
 		/** Its blow has landed and it is about to be gone. */
 		Vanishing,
 		/** Dawn: walking back into the sea. */
-		Leaving
+		Leaving,
+		/** Given up on this way in: going under, to come up somewhere else. */
+		Sinking
 	};
 
 	/** Waits under the sea for its hour. */
@@ -67,8 +69,11 @@ private:
 	void Leave();
 	void Depart(float DeltaSeconds);
 
-	/** Whether any light is on it. */
-	bool IsCaught() const;
+	/** Whether any light is on it, and whether the keeper's torch is one of them. */
+	bool IsCaught(bool& bByTorch) const;
+	/** Goes under where it stands; it will come out of the sea again. */
+	void Sink();
+	void Submerge(float DeltaSeconds);
 	/** A statue while a light is on it: no step, no swing, no sound. */
 	void SetFrozen(bool bHeld);
 	void Rise(float DeltaSeconds);
@@ -77,8 +82,11 @@ private:
 	void Strike(float DeltaSeconds, AKeeperCharacter& Keeper);
 	/** Whether the keeper is near enough to be hit, with nothing solid between. */
 	bool Reaches(const AKeeperCharacter& Keeper, float Range) const;
-	/** Gets unstuck: tries the other way round, and out of sight simply slips past. */
-	void Unstick(float DeltaSeconds, const AKeeperCharacter& Keeper, float Speed);
+	/**
+	 * Gets unstuck: tries the other way round, and out of sight simply slips past.
+	 * Returns false when it has got nowhere for so long that it goes under instead.
+	 */
+	bool Unstick(float DeltaSeconds, const AKeeperCharacter& Keeper, float Speed);
 	/** The nearest clear direction to Goal. */
 	FVector Steer(const FVector& Goal, const AActor* Prey);
 	void Animate(UAnimSequence* Clip, float Rate);
@@ -129,5 +137,11 @@ private:
 	FVector Last = FVector::ZeroVector;
 	float Checked = 0.f;
 	int32 Stuck = 0;
+	/** The patch of ground it is on, and how long it has not got off it. */
+	FVector Patch = FVector::ZeroVector;
+	float OnPatch = 0.f;
+	/** How long a light other than the torch has held it, and how far into going under it is. */
+	float Held = 0.f;
+	float Sunk = 0.f;
 	int32 Blows = 0;
 };

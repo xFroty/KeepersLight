@@ -47,6 +47,10 @@ namespace
 	constexpr float StalkerClipSpeed = 222.f;
 	constexpr float StalkerLeaveSpeed = 260.f;
 	constexpr float StalkerLeaveSeconds = 20.f;
+	constexpr float StalkerSinkSeconds = 2.f;
+	/** Walking, but not this far from one spot in this long, it is stuck whatever the reason. */
+	constexpr float StalkerPatchSize = 250.f;
+	constexpr float StalkerPatchSeconds = 10.f;
 	const FVector StalkerParked(0.f, 0.f, 6000.f);
 
 	const TCHAR* StalkerWarning(int32 Night)
@@ -196,8 +200,28 @@ void AKeeperStalker::Tick(float DeltaSeconds)
 		return;
 	}
 
-	Thaw = IsCaught() ? StalkerThaw : FMath::Max(0.f, Thaw - DeltaSeconds);
+	// Coming up or going under it moves nowhere, so no light needs to stop it, and none leaves it half out.
+	if (Where == EWhere::Rising)
+	{
+		Rise(DeltaSeconds);
+		return;
+	}
+	if (Where == EWhere::Sinking)
+	{
+		Submerge(DeltaSeconds);
+		return;
+	}
+
+	bool bByTorch = false;
+	Thaw = IsCaught(bByTorch) ? StalkerThaw : FMath::Max(0.f, Thaw - DeltaSeconds);
 	SetFrozen(Thaw > 0.f);
+	// A fire or a lamp left standing would hold it at the edge of its light all night.
+	Held = bFrozen && !bByTorch ? Held + DeltaSeconds : 0.f;
+	if (Held > KeeperStalkerRules::Patience)
+	{
+		Sink();
+		return;
+	}
 	if (bFrozen)
 	{
 		return;
@@ -210,9 +234,6 @@ void AKeeperStalker::Tick(float DeltaSeconds)
 	}
 	switch (Where)
 	{
-	case EWhere::Rising:
-		Rise(DeltaSeconds);
-		break;
 	case EWhere::Walking:
 		Stalk(DeltaSeconds, *Keeper);
 		break;
@@ -309,6 +330,9 @@ void AKeeperStalker::ComeUp(const FVector& Ground, float Yaw)
 	Last = GetActorLocation();
 	Checked = 0.f;
 	Stuck = 0;
+	Patch = Last;
+	OnPatch = 0.f;
+	Held = 0.f;
 }
 
 void AKeeperStalker::StandAt(const FVector& Ground, float Yaw)
@@ -341,8 +365,8 @@ void AKeeperStalker::Withdraw()
 
 void AKeeperStalker::Leave()
 {
-	// Not yet out of the water: it simply sinks back.
-	if (Where == EWhere::Rising)
+	// Not yet out of the water, or already going under: it is simply gone.
+	if (Where == EWhere::Rising || Where == EWhere::Sinking)
 	{
 		Withdraw();
 		return;
@@ -367,30 +391,61 @@ void AKeeperStalker::Depart(float DeltaSeconds)
 	Animate(WalkClip, StalkerLeaveSpeed / StalkerClipSpeed);
 }
 
-bool AKeeperStalker::IsCaught() const
+bool AKeeperStalker::IsCaught(bool& bByTorch) const
 {
 	const UKeeperLightSubsystem& Lights = *GetWorld()->GetSubsystem<UKeeperLightSubsystem>();
 	const APawn* Keeper = UGameplayStatics::GetPlayerPawn(this, 0);
 	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(KeeperStalkerLit), false, this);
+	bool bCaught = false;
+	bByTorch = false;
 	// Head, chest and knees: a beam anywhere on it will do.
 	for (const float Share : { 0.7f, 0.15f, -0.55f })
 	{
 		const FVector Point = GetActorLocation() + FVector(0.f, 0.f, Half * Share);
 		// Lamps, fires and flares reach all round, as they do for the drowned.
-		if (Lights.IsLit(Point, Keeper))
-		{
-			return true;
-		}
+		bCaught |= Lights.IsLit(Point, Keeper);
 		// The torch has to see it, not just point at it through a wall.
-		if (Keeper && Lights.IsLit(Point)
+		if (Keeper && Lights.IsLitBy(Point, Keeper->GetClass())
 			&& !GetWorld()->LineTraceTestByObjectType(Keeper->GetActorLocation() + FVector(0.f, 0.f, KeeperMetrics::EyeHeight),
 				Point, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
 		{
+			bByTorch = true;
 			return true;
 		}
 	}
-	return false;
+	return bCaught;
+}
+
+void AKeeperStalker::Sink()
+{
+	Where = EWhere::Sinking;
+	Sunk = 0.f;
+	Held = 0.f;
+	StrikeIn = 0.f;
+	Quiet();
+	// Held, it goes down as the statue it is; stuck, it first stops walking.
+	if (!bFrozen)
+	{
+		ConsumeMovementInputVector();
+		GetCharacterMovement()->StopMovementImmediately();
+		GetCharacterMovement()->DisableMovement();
+		Animate(IdleClip, 0.6f);
+	}
+	KeeperAudio::PlayAt(this, TEXT("stalker_step"), GetActorLocation(), 1.f, 0.6f, 5000.f);
+	UE_LOG(LogKeepersLight, Log, TEXT("The one that does not burn goes back under"));
+}
+
+void AKeeperStalker::Submerge(float DeltaSeconds)
+{
+	Sunk += DeltaSeconds;
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f,
+		StalkerMeshHeight - StalkerRiseDepth * FMath::Min(1.f, Sunk / StalkerSinkSeconds)));
+	if (Sunk >= StalkerSinkSeconds)
+	{
+		Withdraw();
+		ReturnIn = FMath::FRandRange(KeeperStalkerRules::AwaySoonest, KeeperStalkerRules::AwayLatest);
+	}
 }
 
 void AKeeperStalker::SetFrozen(bool bHeld)
@@ -453,18 +508,32 @@ void AKeeperStalker::Stalk(float DeltaSeconds, AKeeperCharacter& Keeper)
 	const float Speed = KeeperStalkerRules::Speed(Night)
 		* KeeperNightRules::Difficulty(FKeeperSettings::Get().Difficulty).Speed;
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
-	Unstick(DeltaSeconds, Keeper, Speed);
+	if (!Unstick(DeltaSeconds, Keeper, Speed))
+	{
+		return;
+	}
 	AddMovementInput(Steer((Keeper.GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), &Keeper), 1.f);
 	Animate(WalkClip, Speed / StalkerClipSpeed);
 	Sound(DeltaSeconds);
 }
 
-void AKeeperStalker::Unstick(float DeltaSeconds, const AKeeperCharacter& Keeper, float Speed)
+bool AKeeperStalker::Unstick(float DeltaSeconds, const AKeeperCharacter& Keeper, float Speed)
 {
+	if (FVector::Dist2D(GetActorLocation(), Patch) > StalkerPatchSize)
+	{
+		Patch = GetActorLocation();
+		OnPatch = 0.f;
+	}
+	else if ((OnPatch += DeltaSeconds) > StalkerPatchSeconds)
+	{
+		Sink();
+		return false;
+	}
+
 	constexpr float Every = 1.5f;
 	if ((Checked += DeltaSeconds) < Every)
 	{
-		return;
+		return true;
 	}
 	Checked = 0.f;
 	const bool bNowhere = FVector::Dist2D(GetActorLocation(), Last) < Speed * Every * 0.35f;
@@ -472,7 +541,7 @@ void AKeeperStalker::Unstick(float DeltaSeconds, const AKeeperCharacter& Keeper,
 	if (!bNowhere)
 	{
 		Stuck = 0;
-		return;
+		return true;
 	}
 	Side = -Side;
 	const FVector Eyes3D = Keeper.GetActorLocation() + FVector(0.f, 0.f, KeeperMetrics::EyeHeight);
@@ -484,6 +553,7 @@ void AKeeperStalker::Unstick(float DeltaSeconds, const AKeeperCharacter& Keeper,
 		TeleportTo(GetActorLocation() + Closer + FVector(0.f, 0.f, 60.f), GetActorRotation());
 		Stuck = 0;
 	}
+	return true;
 }
 
 FVector AKeeperStalker::Steer(const FVector& Goal, const AActor* Prey)

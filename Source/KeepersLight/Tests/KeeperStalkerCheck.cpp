@@ -16,6 +16,7 @@
 #include "Player/KeeperCharacter.h"
 #include "Rules/KeeperStalkerRules.h"
 #include "UnrealClient.h"
+#include "World/KeeperGenerator.h"
 #include "World/KeeperLamp.h"
 
 namespace
@@ -146,6 +147,13 @@ void UKeeperStalkerCheck::BuildSteps()
 		LookAt(Stalker()->GetActorLocation());
 		Shot(TEXT("4_fire"));
 	});
+	// But a fire left burning does not keep it for ever.
+	Add(12.f, [this]
+	{
+		const float In = Stalker()->GetReturnIn();
+		Check(Stalker()->IsHidden() && In > 0.f,
+			FString::Printf(TEXT("Held by a fire it goes back under (after %.0f s, back in %.0f s)"), Since, In));
+	}, [this] { return Stalker()->IsHidden(); });
 
 	// Left in the dark behind the keeper's back, it arrives.
 	Add(0.5f, [this]
@@ -165,6 +173,17 @@ void UKeeperStalkerCheck::BuildSteps()
 	{
 		Check(!Stalker()->IsAbroad() && Stalker()->IsHidden(), TEXT("Then it is gone"));
 		Check(Stalker()->GetReturnIn() < 0.f, TEXT("On the first night it does not come back"));
+		// The lamp is fed, so that the ship does not strike while the stalker takes its time.
+		for (TActorIterator<AKeeperGenerator> Generator(GetWorld()); Generator; ++Generator)
+		{
+			Player()->AddResource(EKeeperResource::Scrap, AKeeperGenerator::RepairScrap);
+			Generator->Interact(*Player());
+			for (int32 Can = 0; Can < 4; ++Can)
+			{
+				Player()->AddResource(EKeeperResource::Fuel, 1);
+				Generator->Interact(*Player());
+			}
+		}
 		// On to the second night, at its proper length.
 		State()->SkipPhase();
 		State()->SetNightLength(140.f);
