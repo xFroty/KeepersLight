@@ -30,6 +30,7 @@
 #include "World/KeeperGenerator.h"
 #include "World/KeeperInteractable.h"
 #include "World/KeeperLamp.h"
+#include "World/KeeperLampWheel.h"
 #include "World/KeeperLightSource.h"
 
 namespace
@@ -233,6 +234,7 @@ void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	UInputAction* FlashlightAction = MakeButton({ EKeys::F });
 	UInputAction* FocusAction = MakeButton({ EKeys::RightMouseButton });
 	UInputAction* FireAction = MakeButton({ EKeys::LeftMouseButton });
+	UInputAction* GuideAction = MakeButton({ EKeys::G });
 	UInputAction* RestartAction = MakeButton({ EKeys::R });
 	UInputAction* PauseAction = MakeButton({ EKeys::Escape, EKeys::P });
 	const FKey OfferKeys[] = { EKeys::One, EKeys::Two, EKeys::Three };
@@ -264,6 +266,7 @@ void AKeeperCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Enhanced->BindAction(FocusAction, ETriggerEvent::Started, this, &AKeeperCharacter::StartFocus);
 	Enhanced->BindAction(FocusAction, ETriggerEvent::Completed, this, &AKeeperCharacter::StopFocus);
 	Enhanced->BindAction(FireAction, ETriggerEvent::Started, this, &AKeeperCharacter::FireFlare);
+	Enhanced->BindAction(GuideAction, ETriggerEvent::Started, this, &AKeeperCharacter::Guide);
 	Enhanced->BindAction(RestartAction, ETriggerEvent::Started, this, &AKeeperCharacter::PlayAgain);
 	Enhanced->BindAction(PauseAction, ETriggerEvent::Started, this, &AKeeperCharacter::Pause);
 	for (int32 Index = 0; Index < KeeperUpgradeRules::Choices; ++Index)
@@ -337,6 +340,11 @@ void AKeeperCharacter::Hurt(float Damage, const FVector& From)
 	{
 		return;
 	}
+	// A blow throws the keeper off the wheel.
+	if (Lamp.IsValid())
+	{
+		Lamp->Leave();
+	}
 	if (Has(EKeeperUpgrade::Oilskin))
 	{
 		Damage *= KeeperUpgradeRules::OilskinDamage;
@@ -371,8 +379,50 @@ void AKeeperCharacter::SetFlashlight(bool bOn)
 	}
 }
 
+void AKeeperCharacter::SetLamp(AKeeperLampWheel* Wheel)
+{
+	if (Wheel)
+	{
+		StopFocus();
+		ReleaseUse();
+		bTorchWasOn = IsFlashlightOn();
+		SetFlashlight(false);
+		bWantsSprint = false;
+		GetCharacterMovement()->StopMovementImmediately();
+		GetCharacterMovement()->DisableMovement();
+		Lamp = Wheel;
+	}
+	else
+	{
+		Lamp = nullptr;
+		SetFlashlight(bTorchWasOn);
+		const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
+		if (State && State->IsPlaying() && Health > 0.f)
+		{
+			GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		}
+	}
+	// One at a time: the torch's spill is hung from the hand and must stay as it is.
+	for (UStaticMeshComponent* Held : { Torch.Get(), Hand.Get(), Pistol.Get() })
+	{
+		Held->SetVisibility(!Wheel);
+	}
+}
+
+void AKeeperCharacter::Guide()
+{
+	if (Lamp.IsValid())
+	{
+		Lamp->Guide();
+	}
+}
+
 void AKeeperCharacter::ToggleFlashlight()
 {
+	if (Lamp.IsValid())
+	{
+		return;
+	}
 	KeeperAudio::Play(this, TEXT("click"), 0.6f);
 	bLitForFocus = false;
 	SetFlashlight(!IsFlashlightOn());
@@ -384,6 +434,11 @@ void AKeeperCharacter::StartFocus()
 	{
 		return;
 	}
+	if (Lamp.IsValid())
+	{
+		Lamp->SetBurning(true);
+		return;
+	}
 	bWantsFocus = true;
 	bLitForFocus = !IsFlashlightOn();
 	KeeperAudio::Play(this, TEXT("click"), 0.6f, 1.35f);
@@ -392,6 +447,11 @@ void AKeeperCharacter::StartFocus()
 
 void AKeeperCharacter::StopFocus()
 {
+	if (Lamp.IsValid())
+	{
+		Lamp->SetBurning(false);
+		return;
+	}
 	bWantsFocus = false;
 	if (bLitForFocus)
 	{
@@ -457,7 +517,7 @@ void AKeeperCharacter::AddFlares(int32 Count)
 void AKeeperCharacter::FireFlare()
 {
 	AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
-	if (Health <= 0.f || Reload > 0.f || !State || !State->IsPlaying())
+	if (Health <= 0.f || Reload > 0.f || !State || !State->IsPlaying() || Lamp.IsValid())
 	{
 		return;
 	}
@@ -559,6 +619,10 @@ void AKeeperCharacter::AddTrauma(float Amount)
 void AKeeperCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
 	Super::CalcCamera(DeltaTime, OutResult);
+	if (const AKeeperLampWheel* Wheel = Lamp.Get())
+	{
+		Wheel->GetView(OutResult);
+	}
 	const float Shake = Trauma * Trauma;
 	if (Shake > 0.f)
 	{
@@ -705,6 +769,11 @@ void AKeeperCharacter::UpdateBody(float DeltaSeconds)
 
 void AKeeperCharacter::UpdateFocus()
 {
+	if (Lamp.IsValid())
+	{
+		Focused = nullptr;
+		return;
+	}
 	const FVector Start = Camera->GetComponentLocation();
 	const FVector Direction = GetControlRotation().Vector();
 
@@ -732,6 +801,11 @@ void AKeeperCharacter::UseFocused()
 
 void AKeeperCharacter::PressUse()
 {
+	if (Lamp.IsValid())
+	{
+		Lamp->Leave();
+		return;
+	}
 	const IKeeperInteractable* Target = Cast<IKeeperInteractable>(Focused.Get());
 	if (!Target)
 	{
@@ -796,6 +870,10 @@ void AKeeperCharacter::UpdateHold(float DeltaSeconds)
 
 void AKeeperCharacter::Move(const FInputActionValue& Value)
 {
+	if (Lamp.IsValid())
+	{
+		return;
+	}
 	const FVector2D Axis = Value.Get<FVector2D>();
 	const FRotator Yaw(0.f, GetControlRotation().Yaw, 0.f);
 	AddMovementInput(Yaw.Vector(), Axis.Y);
@@ -806,6 +884,11 @@ void AKeeperCharacter::Look(const FInputActionValue& Value)
 {
 	const FKeeperSettings& Settings = FKeeperSettings::Get();
 	const FVector2D Axis = Value.Get<FVector2D>() * 0.45f * Settings.Sensitivity;
+	if (Lamp.IsValid())
+	{
+		Lamp->Turn(FVector2D(Axis.X, Settings.bInvertY ? -Axis.Y : Axis.Y));
+		return;
+	}
 	AddControllerYawInput(Axis.X);
 	AddControllerPitchInput(Settings.bInvertY ? Axis.Y : -Axis.Y);
 }

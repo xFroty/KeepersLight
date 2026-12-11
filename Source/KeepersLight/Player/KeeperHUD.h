@@ -76,6 +76,8 @@ private:
 	TSharedRef<SWidget> Scaled(const TSharedRef<SWidget>& Content, float Size = 1.f) const;
 
 	TSharedPtr<SWidget> Overlay;
+	/** The vessels and the great lamp; see SKeeperLampHud. */
+	TSharedPtr<SWidget> LampOverlay;
 	TSharedPtr<SWidget> Menu;
 	FSlateBrush Vignette;
 	FSlateBrush Shade;

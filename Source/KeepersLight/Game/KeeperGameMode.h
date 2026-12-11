@@ -50,11 +50,16 @@ public:
 	/** Does one piece of storm damage now. */
 	void Strike(EKeeperStormEvent Event);
 
+	/** Sends a party up the shore on this bearing, and says so. */
+	void LandAt(const FKeeperWave& Wave, float Yaw);
+
 	/** Tests turn these off so they do not get in their way. */
 	bool bStormDamage = true;
 	bool bWaves = true;
 	bool bDares = true;
 	bool bStalker = true;
+	/** Vessels calling from the water; see AKeeperVesselWatch. */
+	bool bVessels = true;
 
 	/** Distance from the island's centre at which creatures come ashore. */
 	UPROPERTY(EditAnywhere, Category = "Night")
@@ -69,7 +74,7 @@ private:
 	};
 
 	void HandlePhase(EKeeperPhase Phase);
-	/** Sends a party up one part of the shore, and says so. */
+	/** Sends a party up one part of the shore, away from the keeper. */
 	void Land(const FKeeperWave& Wave);
 	/** Puts the Marigold on the horizon, due abreast of the island at dawn. */
 	void SendShip();

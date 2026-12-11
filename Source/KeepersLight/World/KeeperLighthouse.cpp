@@ -23,6 +23,7 @@ namespace
 	constexpr float ShaftRadius = 65.f;
 	constexpr float ShaftSpread = 0.058f;
 	constexpr float ShaftLength = 22000.f;
+	constexpr float BeamCandelasTurning = 60000.f;
 }
 
 AKeeperLighthouse::AKeeperLighthouse()
@@ -44,7 +45,7 @@ AKeeperLighthouse::AKeeperLighthouse()
 		Light->SetupAttachment(Lantern);
 		Light->SetRelativeRotation(FRotator(BeamPitch, Yaw, 0.f));
 		Light->IntensityUnits = ELightUnits::Candelas;
-		Light->Intensity = 60000.f;
+		Light->Intensity = BeamCandelasTurning;
 		Light->AttenuationRadius = 30000.f;
 		Light->InnerConeAngle = 3.f;
 		Light->OuterConeAngle = 7.f;
@@ -154,28 +155,72 @@ void AKeeperLighthouse::Tick(float DeltaSeconds)
 	const bool bTitle = State && !State->HasStarted();
 	const bool bPowered = bTitle || (Generator.IsValid() && Generator->IsPowering());
 	SetPowered(bPowered);
-	if (bPowered)
+	if (bPowered && !bBurntOut)
 	{
-		Lantern->AddRelativeRotation(FRotator(0.f, BeamDegreesPerSecond * DeltaSeconds, 0.f));
+		if (!bHeld)
+		{
+			Lantern->AddRelativeRotation(FRotator(0.f, BeamDegreesPerSecond * DeltaSeconds, 0.f));
+		}
 		Shine();
+	}
+}
+
+FVector AKeeperLighthouse::GetLamp() const
+{
+	return Lantern->GetComponentLocation();
+}
+
+void AKeeperLighthouse::Shape(float Pitch, float Candelas, float Inner, float Outer, float Radius, float Spread)
+{
+	const FRotator Dip(Pitch, 0.f, 0.f);
+	Beam->SetRelativeRotation(Dip);
+	Beam->SetIntensity(Candelas);
+	Beam->SetInnerConeAngle(Inner);
+	Beam->SetOuterConeAngle(Outer);
+	Shaft->SetRelativeLocationAndRotation(Dip.Vector() * ShaftLength * 0.5f, Dip);
+	if (ShaftLooks.IsValidIndex(0) && ShaftLooks[0])
+	{
+		ShaftLooks[0]->SetScalarParameterValue(TEXT("Radius"), Radius);
+		ShaftLooks[0]->SetScalarParameterValue(TEXT("Spread"), Spread);
+	}
+}
+
+void AKeeperLighthouse::Hold(const FVector& Target, float Narrow)
+{
+	bHeld = true;
+	const FRotator Aim = (Target - GetLamp()).Rotation();
+	Lantern->SetWorldRotation(FRotator(0.f, Aim.Yaw, 0.f));
+	Shape(Aim.Pitch, FMath::Lerp(60000.f, 160000.f, Narrow), FMath::Lerp(4.f, 1.4f, Narrow), FMath::Lerp(8.f, 3.2f, Narrow),
+		FMath::Lerp(ShaftRadius, 45.f, Narrow), FMath::Lerp(0.052f, 0.03f, Narrow));
+	// Looked along from behind, the lit air must be thin or it hides what it lights.
+	HeldGlare = FMath::Lerp(0.14f, 0.3f, Narrow);
+}
+
+void AKeeperLighthouse::LetGo()
+{
+	if (bHeld)
+	{
+		bHeld = false;
+		Shape(BeamPitch, BeamCandelasTurning, 3.f, 7.f, ShaftRadius, ShaftSpread);
 	}
 }
 
 void AKeeperLighthouse::Shine()
 {
 	const FVector Lamp = Lantern->GetComponentLocation();
-	const auto Aim = [&Lamp](UStaticMeshComponent& Box, const USpotLightComponent& Light)
+	const auto Aim = [this, &Lamp](UStaticMeshComponent& Box, const USpotLightComponent& Light)
 	{
 		const FVector Way = Light.GetForwardVector();
 		Box.SetCustomPrimitiveDataVector4(4, FVector4(Lamp.X, Lamp.Y, Lamp.Z, 1.f));
 		Box.SetCustomPrimitiveDataVector4(8, FVector4(Way.X, Way.Y, Way.Z, 0.f));
-		Box.SetCustomPrimitiveDataFloat(2, 0.55f);
+		Box.SetCustomPrimitiveDataFloat(2, bHeld ? HeldGlare : 0.55f);
 	};
 	Aim(*Shaft, *Beam);
 	Aim(*BackShaft, *BackBeam);
 
 	const KeeperFx::FView View = KeeperFx::Look(this);
-	if (!Halo || !View.bValid)
+	// Nobody at the wheel is looking into the lens.
+	if (!Halo || !View.bValid || bHeld)
 	{
 		return;
 	}
@@ -190,20 +235,23 @@ void AKeeperLighthouse::Shine()
 
 void AKeeperLighthouse::SetPowered(bool bPowered)
 {
-	Beam->SetVisibility(bPowered);
-	BackBeam->SetVisibility(bPowered);
-	Glow->SetVisibility(bPowered);
-	Sweep->SetVisibility(bPowered);
+	const bool bLamp = bPowered && !bBurntOut;
+	// Held, only the one lamp answers the wheel.
+	const bool bTurning = bLamp && !bHeld;
+	Beam->SetVisibility(bLamp);
+	BackBeam->SetVisibility(bTurning);
+	Glow->SetVisibility(bLamp);
+	Sweep->SetVisibility(bTurning);
 	Porch->SetVisibility(bPowered);
-	Shaft->SetVisibility(bPowered);
-	BackShaft->SetVisibility(bPowered);
-	if (Halo && !bPowered)
+	Shaft->SetVisibility(bLamp);
+	BackShaft->SetVisibility(bTurning);
+	if (Halo && !bTurning)
 	{
 		Halo->SetVisibility(false);
 	}
 	if (LensMaterial)
 	{
-		LensMaterial->SetScalarParameterValue(TEXT("Glow"), bPowered ? 30.f : 0.f);
+		LensMaterial->SetScalarParameterValue(TEXT("Glow"), bLamp ? 30.f : 0.f);
 	}
 	if (WindowMaterial)
 	{

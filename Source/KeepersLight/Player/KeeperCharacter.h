@@ -5,6 +5,7 @@
 #include "Rules/KeeperUpgrades.h"
 #include "KeeperCharacter.generated.h"
 
+class AKeeperLampWheel;
 class UAudioComponent;
 class UCameraComponent;
 class UInputAction;
@@ -102,10 +103,17 @@ public:
 	void PressUse();
 	void ReleaseUse();
 
+	/** Takes the wheel of the great lamp, or lets go with nullptr. The body stays where it stands. */
+	void SetLamp(AKeeperLampWheel* Wheel);
+	/** The great lamp, in the keeper's hand, is burning something. */
+	void NoteBurn() { BurnFeedback = 1.f; }
+
 private:
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
 	void ToggleFlashlight();
+	/** The G key at the great lamp: show a vessel the way in. */
+	void Guide();
 	/** The R key after a run ends. Not called Restart: APawn has a virtual by that name that sets up walking. */
 	void PlayAgain();
 	void Pause();
@@ -169,6 +177,9 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UInputAction>> Actions;
 
+	/** The great lamp while it is in hand, and whether the torch was on when it was taken. */
+	TWeakObjectPtr<AKeeperLampWheel> Lamp;
+	bool bTorchWasOn = false;
 	TWeakObjectPtr<AActor> Focused;
 	TWeakObjectPtr<AActor> Holding;
 	float HeldFor = 0.f;

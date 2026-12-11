@@ -434,6 +434,8 @@ void UKeeperBot::Tick(float DeltaSeconds)
 		State->StartRun();
 		return;
 	}
+	// The bot does not work the great lamp, so nothing calls from the water.
+	GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bVessels = false;
 
 	if (State->GetOutcome() != EKeeperOutcome::Playing)
 	{

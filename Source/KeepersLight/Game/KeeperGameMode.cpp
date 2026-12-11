@@ -10,7 +10,9 @@
 #include "Player/KeeperHUD.h"
 #include "World/KeeperAudio.h"
 #include "World/KeeperGenerator.h"
+#include "World/KeeperLampWheel.h"
 #include "World/KeeperShip.h"
+#include "World/KeeperVesselWatch.h"
 #include "Player/KeeperSettings.h"
 
 namespace
@@ -84,6 +86,8 @@ void AKeeperGameMode::StartPlay()
 		Generator = *It;
 		break;
 	}
+	GetWorld()->SpawnActor<AKeeperLampWheel>();
+	GetWorld()->SpawnActor<AKeeperVesselWatch>();
 }
 
 void AKeeperGameMode::HandlePhase(EKeeperPhase Phase)
@@ -251,10 +255,14 @@ void AKeeperGameMode::Strike(EKeeperStormEvent Event)
 void AKeeperGameMode::Land(const FKeeperWave& Wave)
 {
 	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
-	AKeeperGameState* State = GetGameState<AKeeperGameState>();
 	// They come ashore out of sight, off to one side or behind.
 	const float PlayerYaw = Player ? Player->GetActorLocation().Rotation().Yaw : 0.f;
-	const float Yaw = PlayerYaw + (FMath::RandBool() ? 1.f : -1.f) * FMath::FRandRange(70.f, 170.f);
+	LandAt(Wave, PlayerYaw + (FMath::RandBool() ? 1.f : -1.f) * FMath::FRandRange(70.f, 170.f));
+}
+
+void AKeeperGameMode::LandAt(const FKeeperWave& Wave, float Yaw)
+{
+	AKeeperGameState* State = GetGameState<AKeeperGameState>();
 	Landing = FRotator(0.f, Yaw, 0.f).Vector() * (ShoreRadius - 300.f) + FVector(0.f, 0.f, 150.f);
 	LandingNews = NewsSeconds;
 

@@ -92,7 +92,7 @@ void UKeeperSmokeTest::BuildSteps()
 {
 	if (IsLoseRun())
 	{
-		Add(2.f, [this] { State()->SkipPhase(); Stand(DarkSpot); });
+		Add(2.f, [this] { GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bVessels = false; State()->SkipPhase(); Stand(DarkSpot); });
 		Add(70.f, [this]
 		{
 			Check(State()->GetOutcome() == EKeeperOutcome::Lost, TEXT("Standing in the dark ends the run"));
@@ -117,6 +117,7 @@ void UKeeperSmokeTest::BuildSteps()
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bDares = false;
 		// It has a check of its own, KeeperStalkerCheck.
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStalker = false;
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bVessels = false;
 		Shot(TEXT("day"));
 	});
 

@@ -23,6 +23,7 @@
 #include "Player/KeeperCharacter.h"
 #include "Player/KeeperSettings.h"
 #include "UI/SKeeperHud.h"
+#include "UI/SKeeperLampHud.h"
 #include "UI/SKeeperMenu.h"
 #include "Widgets/Layout/SDPIScaler.h"
 #include "Creature/KeeperCreature.h"
@@ -85,6 +86,9 @@ void AKeeperHUD::BeginPlay()
 		// Clicks must pass through to the game.
 		Overlay->SetVisibility(EVisibility::HitTestInvisible);
 		GEngine->GameViewport->AddViewportWidgetContent(Overlay.ToSharedRef(), 1);
+		LampOverlay = Scaled(SNew(SKeeperLampHud, this));
+		LampOverlay->SetVisibility(EVisibility::HitTestInvisible);
+		GEngine->GameViewport->AddViewportWidgetContent(LampOverlay.ToSharedRef(), 2);
 	}
 
 	if (SkipTitle(GetWorld()))
@@ -124,6 +128,11 @@ void AKeeperHUD::EndPlay(const EEndPlayReason::Type Reason)
 		GEngine->GameViewport->RemoveViewportWidgetContent(Overlay.ToSharedRef());
 	}
 	Overlay.Reset();
+	if (LampOverlay && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(LampOverlay.ToSharedRef());
+	}
+	LampOverlay.Reset();
 	Super::EndPlay(Reason);
 }
 

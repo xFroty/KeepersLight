@@ -173,6 +173,7 @@ void UKeeperTour::Plan()
 	{
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStormDamage = false;
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStalker = false;
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bVessels = false;
 		GetWorld()->GetGameState<AKeeperGameState>()->SkipPhase();
 	}, true);
 	Add(TEXT("10_night_lit"), FVector(-700, 0, 265), FVector(900, 0, 700), [this]
@@ -329,6 +330,7 @@ void UKeeperTour::PlanFire()
 		Mode->bStormDamage = false;
 		Mode->bWaves = false;
 		Mode->bStalker = false;
+		Mode->bVessels = false;
 		GetWorld()->GetGameState<AKeeperGameState>()->SkipPhase();
 		AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
 		Player->AddResource(EKeeperResource::Wood, 18);

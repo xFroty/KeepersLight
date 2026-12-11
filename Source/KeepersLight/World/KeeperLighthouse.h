@@ -24,10 +24,21 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Where the great lamp burns. */
+	FVector GetLamp() const;
+	/** A hand on the wheel: the lamp stops turning and lies on a spot, 0 wide to 1 drawn into a beam. */
+	void Hold(const FVector& Target, float Narrow);
+	/** Left to turn by itself again. */
+	void LetGo();
+	/** Run too hot, the lamp is out until it cools. The rest of the tower stays lit. */
+	void SetBurntOut(bool bOut) { bBurntOut = bOut; }
+
 private:
 	void SetPowered(bool bPowered);
 	/** Aims the lit air along the lamps and flares the lens when one of them looks at the camera. */
 	void Shine();
+	/** Lays the front lamp and its lit air at this dip, with this cone. */
+	void Shape(float Pitch, float Candelas, float Inner, float Outer, float Radius, float Spread);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Tower;
@@ -83,4 +94,8 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> WindowMaterial;
 
 	TWeakObjectPtr<AKeeperGenerator> Generator;
+	/** How bright the lit air is while the lamp is held. */
+	float HeldGlare = 0.f;
+	bool bHeld = false;
+	bool bBurntOut = false;
 };
