@@ -46,8 +46,10 @@ void FKeeperSettings::Save() const
 
 void FKeeperSettings::FitQualityOnce() const
 {
+	// The second fitting: the first chose Epic for every card that could stand it, which is more than
+	// this island's light, fog and clouds ask of a screen as big as 1440p or 4K.
 	bool bFitted = false;
-	GConfig->GetBool(Section, TEXT("QualityFitted"), bFitted, GGameUserSettingsIni);
+	GConfig->GetBool(Section, TEXT("QualityFitted2"), bFitted, GGameUserSettingsIni);
 	// Test runs keep whatever the developer has chosen.
 	if (bFitted || FApp::IsUnattended() || !GEngine || GIsEditor)
 	{
@@ -58,9 +60,16 @@ void FKeeperSettings::FitQualityOnce() const
 	// No tearing, and the card is not run flat out drawing frames nobody sees.
 	Video->SetVSyncEnabled(true);
 	Video->ApplyHardwareBenchmarkResults();
+	if (Video->GetOverallScalabilityLevel() > 2)
+	{
+		Video->SetOverallScalabilityLevel(2);
+	}
+	// The upscaler hides a smaller picture well; on a big screen it saves a third of the work or more.
+	const int32 Height = Video->GetDesktopResolution().Y;
+	Video->SetResolutionScaleValueEx(Height >= 1440 ? 75.f : Height >= 1080 ? 85.f : 100.f);
 	Video->ApplyNonResolutionSettings();
 	Video->SaveSettings();
-	GConfig->SetBool(Section, TEXT("QualityFitted"), true, GGameUserSettingsIni);
+	GConfig->SetBool(Section, TEXT("QualityFitted2"), true, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
