@@ -38,7 +38,7 @@ private:
 	/** Aims the lit air along the lamps and flares the lens when one of them looks at the camera. */
 	void Shine();
 	/** Lays the front lamp and its lit air at this dip, with this cone. */
-	void Shape(float Pitch, float Candelas, float Inner, float Outer, float Radius, float Spread);
+	void Shape(float Pitch, float Candelas, float Inner, float Outer, float Radius, float Widening);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Tower;

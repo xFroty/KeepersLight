@@ -170,7 +170,7 @@ FVector AKeeperLighthouse::GetLamp() const
 	return Lantern->GetComponentLocation();
 }
 
-void AKeeperLighthouse::Shape(float Pitch, float Candelas, float Inner, float Outer, float Radius, float Spread)
+void AKeeperLighthouse::Shape(float Pitch, float Candelas, float Inner, float Outer, float Radius, float Widening)
 {
 	const FRotator Dip(Pitch, 0.f, 0.f);
 	Beam->SetRelativeRotation(Dip);
@@ -181,7 +181,7 @@ void AKeeperLighthouse::Shape(float Pitch, float Candelas, float Inner, float Ou
 	if (ShaftLooks.IsValidIndex(0) && ShaftLooks[0])
 	{
 		ShaftLooks[0]->SetScalarParameterValue(TEXT("Radius"), Radius);
-		ShaftLooks[0]->SetScalarParameterValue(TEXT("Spread"), Spread);
+		ShaftLooks[0]->SetScalarParameterValue(TEXT("Spread"), Widening);
 	}
 }
 

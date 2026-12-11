@@ -64,9 +64,12 @@ void SKeeperLampHud::Construct(const FArguments& Args, AKeeperHUD* InOwner)
 		.Visibility_Lambda([this] { return IsPlaying() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(44.f, 34.f)
 		[ MakeCall() ]
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, 250.f, 0.f, 0.f)
+		// A centred slot moves by the whole of its padding.
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, 120.f, 0.f, 0.f)
 		[ MakeChoice() ]
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 262.f)
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, 0.f, 0.f, 170.f)
+		[ MakeWarning() ]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 282.f)
 		[ MakeLamp() ]
 	];
 }
@@ -266,26 +269,26 @@ TSharedRef<SWidget> SKeeperLampHud::MakeChoice()
 		];
 }
 
+TSharedRef<SWidget> SKeeperLampHud::MakeWarning()
+{
+	return SNew(STextBlock)
+		.Font(KeeperStyle::Title(24.f, 200))
+		.ShadowOffset(FVector2D(2.f, 2.f))
+		.ShadowColorAndOpacity(FLinearColor::Black)
+		.ColorAndOpacity_Lambda([]
+		{
+			const float Pulse = 0.65f + 0.35f * FMath::Sin(FPlatformTime::Seconds() * 9.0);
+			return FSlateColor(FLinearColor(1.f, 0.14f, 0.08f, Pulse));
+		})
+		.Visibility_Lambda([this] { return IsThreatened() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+		.Text(INVTEXT("SOMETHING IS NEAR YOU AT THE DOOR"));
+}
+
 TSharedRef<SWidget> SKeeperLampHud::MakeLamp()
 {
 	using namespace KeeperStyle;
 	const auto Burnt = [this] { return Wheel() && Wheel()->GetHeat().bBurntOut; };
 	return SNew(SVerticalBox)
-		// Someone is at the keeper's back.
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 6.f)
-		[
-			SNew(STextBlock)
-			.Font(Title(22.f, 200))
-			.ShadowOffset(FVector2D(2.f, 2.f))
-			.ShadowColorAndOpacity(FLinearColor::Black)
-			.ColorAndOpacity_Lambda([]
-			{
-				const float Pulse = 0.65f + 0.35f * FMath::Sin(FPlatformTime::Seconds() * 9.0);
-				return FSlateColor(FLinearColor(1.f, 0.14f, 0.08f, Pulse));
-			})
-			.Visibility_Lambda([this] { return IsThreatened() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-			.Text(INVTEXT("SOMETHING IS NEAR YOU AT THE DOOR"))
-		]
 		// Dark because it ran hot: it counts against her like any other dark.
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 		[

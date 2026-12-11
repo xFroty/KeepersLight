@@ -33,6 +33,8 @@ private:
 
 	TSharedRef<SWidget> MakeCall();
 	TSharedRef<SWidget> MakeChoice();
+	/** Someone is at the keeper's back. */
+	TSharedRef<SWidget> MakeWarning();
 	TSharedRef<SWidget> MakeLamp();
 
 	TWeakObjectPtr<AKeeperHUD> Owner;
