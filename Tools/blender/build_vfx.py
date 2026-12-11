@@ -1,6 +1,8 @@
-"""Simulates and renders the game's fire and smoke as flipbook textures.
+"""Simulates and renders the game's explosion as a flipbook texture.
 
-    blender --background --python Tools/blender/build_vfx.py -- <output folder> [explosion] [fire] [puffs]
+    blender --background --python Tools/blender/build_vfx.py -- <output folder>
+
+The other fires and the smoke are not pictures: the game computes them (Tools/build_effects.py).
 
 Mantaflow does the fluid simulation, Cycles renders it twice: once for the glow of the flames
 (dimmed by the smoke in front of it) and once for how light falls on the smoke. The two are
@@ -24,7 +26,6 @@ from mathutils import Vector
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUT = os.path.abspath(ARGS[0])
-WANTED = ARGS[1:] or ["explosion", "fire", "puffs"]
 # KEEPER_VFX_DRAFT=1 makes a quick low-resolution pass for tuning.
 DRAFT = bool(os.environ.get("KEEPER_VFX_DRAFT"))
 os.makedirs(OUT, exist_ok=True)
@@ -363,104 +364,7 @@ def explosion():
     preview(os.path.join(OUT, "preview_explosion.png"), atlas)
 
 
-def fire():
-    scene = reset()
-    count, lead, blend = 64, 40, 20
-    length = lead + count + 1
-    # Several small mouths rather than one disc, so the base breaks into tongues.
-    spread = random.Random(11)
-    flows = []
-    for i in range(9):
-        turn, out = i * 2.4, 0.19 * math.sqrt(i)
-        size = spread.uniform(0.1, 0.19)
-        flows.append(emitter((math.cos(turn) * out, math.sin(turn) * out, 0.32 + spread.uniform(-0.04, 0.08)),
-                             (size, size, size * 0.6), fuel=spread.uniform(0.8, 1.5), heat=2.0,
-                             velocity=0.5, jitter=1.1, noise_size=0.16))
-    domain = simulate(
-        "fire", (2.6, 2.6, 4.4), 80 if DRAFT else 160, length, flows,
-        dict(alpha=0.02, beta=2.2, vorticity=0.3, flame_vorticity=1.2, burning_rate=0.5,
-             flame_smoke=0.2, flame_max_temp=2.6, flame_ignition=1.2, use_dissolve_smoke=True,
-             dissolve_speed=12, time_scale=0.9),
-        noise=0 if DRAFT else 2)
-    camera(scene, (0, 0, 1.45), 2.5, 128 if DRAFT else 256)
-    picked = list(range(lead - blend + 1, lead + count + 1))
-    heats, lights, alphas = shoot(domain, picked, "fire", 7.0, 4.0, 3.0, (-0.5, 0.6, -0.65))
-    # Soften the mouths themselves away; what shows is the flame rising off them.
-    size = heats[0].shape[0]
-    foot = np.clip((1.0 - np.linspace(0, 1, size)) / 0.2, 0, 1)[:, None] ** 1.5
-    heats = [h * foot for h in heats]
-    alphas = [a * foot for a in alphas]
-
-    def loop(frames):
-        # The last frames cross-fade into the ones that led up to the first, so it repeats unseen.
-        body = [frame.copy() for frame in frames[blend:blend + count]]
-        for i in range(blend):
-            t = (i + 1) / (blend + 1)
-            at = count - blend + i
-            body[at] = body[at] * (1 - t) + frames[i] * t
-        return body
-
-    atlas = pack(loop(heats), loop(lights), loop(alphas), 8)
-    save_png(os.path.join(OUT, "vfx_fire.png"), atlas)
-    preview(os.path.join(OUT, "preview_fire.png"), atlas)
-
-
-def puffs():
-    """Four billows of smoke, rendered from noise: no simulation needed."""
-    scene = reset()
-    bpy.ops.mesh.primitive_cube_add(size=2.4)
-    box = bpy.context.object
-
-    def build(tree):
-        coordinate = tree.nodes.new("ShaderNodeTexCoord")
-        mapping = tree.nodes.new("ShaderNodeMapping")
-        mapping.name = "mapping"
-        tree.links.new(coordinate.outputs["Object"], mapping.inputs["Vector"])
-        noise = tree.nodes.new("ShaderNodeTexNoise")
-        noise.inputs["Scale"].default_value = 2.1
-        noise.inputs["Detail"].default_value = 9.0
-        noise.inputs["Roughness"].default_value = 0.68
-        tree.links.new(mapping.outputs["Vector"], noise.inputs["Vector"])
-        length = tree.nodes.new("ShaderNodeVectorMath")
-        length.operation = "LENGTH"
-        tree.links.new(coordinate.outputs["Object"], length.inputs[0])
-        # Dense where the noise beats the distance from the middle.
-        ball = math_node(tree, "SUBTRACT", 1.0, length.outputs["Value"])
-        lumps = math_node(tree, "MULTIPLY", math_node(tree, "SUBTRACT", noise.outputs["Fac"], 0.5), 3.4)
-        shape = math_node(tree, "ADD", ball, lumps)
-        solid = math_node(tree, "MULTIPLY", math_node(tree, "SUBTRACT", shape, 0.28), 5.0)
-        solid.node.use_clamp = True
-        # Nothing at all past the unit ball, so the frame never cuts it.
-        inside = math_node(tree, "MULTIPLY", ball, 6.0)
-        inside.node.use_clamp = True
-        scatter = tree.nodes.new("ShaderNodeVolumeScatter")
-        scatter.inputs["Color"].default_value = (0.85, 0.85, 0.85, 1)
-        tree.links.new(math_node(tree, "MULTIPLY", math_node(tree, "MULTIPLY", solid, inside), 6.5),
-                       scatter.inputs["Density"])
-        return scatter.outputs[0]
-
-    material = volume_material("puff", build)
-    box.data.materials.append(material)
-    camera(scene, (0, 0, 0), 2.1, 256 if DRAFT else 512)
-    sun(scene, 5.0, (-0.5, 0.6, -0.65))
-    ambient(scene, 0.25)
-    heats, lights, alphas = [], [], []
-    temp = os.path.join(OUT, "cache_puffs")
-    os.makedirs(temp, exist_ok=True)
-    for index in range(4):
-        material.node_tree.nodes["mapping"].inputs["Location"].default_value = (index * 7.3, index * 3.1, 0)
-        frame = render_frame(os.path.join(temp, "puff%d" % index))
-        heats.append(np.zeros_like(frame[..., 0]))
-        lights.append(frame[..., 0])
-        alphas.append(frame[..., 3])
-    atlas = pack(heats, lights, alphas, 2)
-    save_png(os.path.join(OUT, "vfx_puffs.png"), atlas)
-    preview(os.path.join(OUT, "preview_puffs.png"), atlas)
-
-
-for wanted in WANTED:
-    started = time.time()
-    {"explosion": explosion, "fire": fire, "puffs": puffs}[wanted]()
-    shutil.rmtree(os.path.join(OUT, "cache_" + wanted), ignore_errors=True)
-    print("VFX %s done in %.0f s" % (wanted, time.time() - started))
-print("VFX DONE")
+started = time.time()
+explosion()
+shutil.rmtree(os.path.join(OUT, "cache_explosion"), ignore_errors=True)
+print("VFX DONE in %.0f s" % (time.time() - started))

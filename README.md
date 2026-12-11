@@ -88,7 +88,7 @@ There are three difficulties: *Calm*, *Keeper* (the default) and *Storm*, which 
 | Models | The island, sea, lighthouse, shed, floodlight mast, breaker box, the steamer *Marigold*, the small boat that calls for help with its sailor and lantern, the wreck of the *Constance* with her sea chest, her reef and the sandbar, and rain. Built in Blender by the scripts in `Tools/blender/`, which also pose the keeper's hands, add the glove detail and make the oilskin sleeves. |
 | The drowned | The creature: a dead sailor with a bare skull, showing ribs, torn coat, rope, weed and barnacles, plus its skeleton and idle, walk and attack animations. |
 | The one that does not burn | The same body drawn out a third taller, with pale eyes and a black, water-logged hide material of its own (`Tools/materials.py`). |
-| Fire, smoke and explosions | Simulated as real gas flows in Blender and rendered into animation sheets by `Tools/blender/build_vfx.py`. The sparks, debris, scorch marks and the particle code that plays them are the game's own. |
+| Fire, smoke and explosions | Fire and smoke are 3D volumes that the game's own shaders march through every frame (`Tools/build_effects.py`), shaped by a block of noise made by `Tools/make_noise.py`; on a burning creature the flames follow its skeleton. The explosion's fireball is a gas simulation rendered into an animation sheet in Blender (`Tools/blender/build_vfx.py`). The sparks, debris, scorch marks and the particle code are the game's own. |
 | Sky, light and water | The night sky with its stars and moon, the lighthouse beams as lit cones of mist, the sea with its surf and its tide, the wet rock and sand off the shore with their line of foam, and the ground with its worn paths and rain puddles. |
 | Sounds | All 42: weather, sea, thunder, footsteps, generator, fire, heartbeat, foghorn, the flare pistol, explosions, the creatures' voices and the rest. Synthesized by `Tools/make_sounds.py`, with no recordings or sample libraries. |
 | Everything else | The C++ code, menus and HUD, materials, the layout of the map, the story and all text, and the icon and splash screen (taken from a frame of the game). |
@@ -102,7 +102,7 @@ There are three difficulties: *Calm*, *Keeper* (the default) and *Storm*, which 
 | The hand the keeper's gloves are posed from: "Hand - Realistic" by Dan Ulrich | Blender Studio's [Human Base Meshes](https://www.blender.org/download/demo-files/) | CC0 |
 | The flare pistol and its textures, by 3dmodelscc0 | [Free CC0 Guns & Explosives Pack](https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack) | CC0 |
 | Typefaces Cinzel and EB Garamond | [Google Fonts](https://github.com/google/fonts) | SIL Open Font License |
-| The engine, its lighting and atmosphere, the cloud material, plain shapes (flat cards for fire and smoke, boxes for the beams and splinters, spheres for the sky and floodlight lenses, cylinders for the flare shells on the workbench) and the small font on distance markers | Unreal Engine 5.8, referenced rather than copied into this repository | Epic's license |
+| The engine, its lighting and atmosphere, the cloud material, plain shapes (flat cards for sparks, glows and the fireball, boxes for fire, smoke, the beams and splinters, spheres for the sky and floodlight lenses, cylinders for the flare shells on the workbench) and the small font on distance markers | Unreal Engine 5.8, referenced rather than copied into this repository | Epic's license |
 
 Nothing here was paid for and nothing comes from Fab. Each downloaded asset is listed with its link in [docs/assets.md](docs/assets.md).
 
@@ -155,7 +155,7 @@ It downloads the CC0 sources (about 300 MB, Python 3 needed), builds the origina
 
 The wreck, her reef and the sandbar have a script of their own, which the full rebuild runs last. Alone it opens no window and touches nothing outside `Content/KeepersLight/Art/Wreck`: `powershell -File Tools\build_wreck.ps1 -Engine "<path to UE_5.8>"`. Where they lie is set in `Tools/wreck_shape.py` and repeated in `Source/KeepersLight/Rules/KeeperTide.h`.
 
-The fire, smoke and explosion sheets in `Tools/blender/sources/vfx_*.png` are committed, because simulating them takes about half an hour on an RTX 3070 Ti. To remake them, run `blender --background --python Tools/blender/build_vfx.py -- Saved\ArtSource\vfx` and copy the three `vfx_*.png` files over. `-Only effects` on the rebuild script then rebuilds just those materials.
+The explosion sheet `Tools/blender/sources/vfx_explosion.png` is committed, because simulating it takes 10 to 15 minutes on an RTX 3070 Ti. To remake it, run `blender --background --python Tools/blender/build_vfx.py -- Saved\ArtSource\vfx` and copy `vfx_explosion.png` over. The noise that fire and smoke are shaped from, `vfx_noise.png`, comes from `python Tools/make_noise.py` (needs numpy and Pillow). `-Only effects` on the rebuild script then rebuilds just the effect materials.
 
 Sounds are synthesized by `python Tools/make_sounds.py Saved\ArtSource\sounds` (needs numpy) and imported with `Tools/import_audio.py`, run through the editor's `-ExecutePythonScript`.
 
