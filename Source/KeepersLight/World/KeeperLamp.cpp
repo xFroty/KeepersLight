@@ -95,7 +95,9 @@ void AKeeperLamp::Tick(float DeltaSeconds)
 	if (IsBurning())
 	{
 		const float Time = GetWorld()->GetTimeSeconds() + GetUniqueID() % 97;
-		Flame->SetIntensity(FlameCandelas * (0.9f + 0.1f * FMath::PerlinNoise1D(Time * 2.8f)) * (1.f + 5.f * Burst));
+		// The light breathes with the flame over it, and gutters a little besides.
+		Flame->SetIntensity(FlameCandelas * (0.88f + 0.09f * FMath::Sin(Time * UE_TWO_PI * 2.1f)
+			+ 0.1f * FMath::PerlinNoise1D(Time * 4.5f)) * (1.f + 5.f * Burst));
 		Flame->SetAttenuationRadius(FireCircle * 1.55f * (1.f + 0.7f * Burst));
 		// A dying fire shrinks, so it can be read from across the island.
 		const float Size = FMath::Lerp(0.55f, 1.15f, FMath::Min(1.f, BurnSeconds / 60.f));

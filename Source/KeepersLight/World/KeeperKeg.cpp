@@ -166,7 +166,7 @@ void AKeeperKeg::Tick(float DeltaSeconds)
 
 	// The blast itself is its own actor; what stays here is the pool of burning spirit.
 	const float Fade = FMath::Min(1.f, Burning / 2.f);
-	const float Flicker = 0.85f + 0.15f * FMath::PerlinNoise1D(Since * 11.f);
+	const float Flicker = 0.88f + 0.08f * FMath::Sin(Since * UE_TWO_PI * 0.9f) + 0.1f * FMath::PerlinNoise1D(Since * 4.f);
 	Pool->SetStrength(Fade * FMath::Min(1.f, 0.35f + Since));
 	Glare->SetIntensity(GroundCandelas * Fade * Flicker);
 

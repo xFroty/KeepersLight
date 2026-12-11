@@ -266,7 +266,8 @@ void AKeeperCreature::Smoulder(float DeltaSeconds)
 	Glow->SetVisibility(bAlight);
 	if (bAlight)
 	{
-		const float Flicker = 0.8f + 0.2f * FMath::PerlinNoise1D(GetWorld()->GetTimeSeconds() * 17.f);
+		const float Now = GetWorld()->GetTimeSeconds();
+		const float Flicker = 0.86f + 0.09f * FMath::Sin(Now * UE_TWO_PI * 2.7f) + 0.1f * FMath::PerlinNoise1D(Now * 6.f);
 		Glow->SetIntensity((bDead ? 60.f * (1.f - Gone) : 14.f + 20.f * Hurt) * Size * Flicker);
 	}
 	KeeperAudio::Drive(Sizzle, !bDead && Seared > 0.f ? 0.9f : 0.f, DeltaSeconds, 14.f);
