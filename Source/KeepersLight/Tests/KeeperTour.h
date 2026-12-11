@@ -13,6 +13,8 @@ enum class EKeeperBreed : uint8;
  * -KeeperTour, never in shipping. Add -KeeperDay=900 so dusk does not interrupt.
  * -KeeperTourFire visits only the fires instead: barrels, burning drowned of
  * every size, a blast, the burning pool and a flare, each at several moments.
+ * -KeeperTourFilm films them instead, a picture every frame, to judge how they
+ * move; run it with -benchmark -fps=30 so a frame is a thirtieth of a second.
  */
 UCLASS()
 class UKeeperTour : public UTickableWorldSubsystem
@@ -36,10 +38,13 @@ private:
 		bool bInterface = false;
 		/** Extra seconds to wait before this picture. */
 		float Linger = 0.f;
+		/** More than none: this many pictures, one each frame. */
+		int32 Frames = 0;
 	};
 
 	void Plan();
 	void PlanFire();
+	void PlanFilm();
 	void MoveTo(const FStop& Stop);
 	/** A drowned stood still on the ground for its picture. */
 	AKeeperCreature* Pose(EKeeperBreed Breed, const FVector& Ground, float Yaw);
@@ -52,6 +57,7 @@ private:
 	float GpuMs = 0.f;
 	int32 GpuFrames = 0;
 	int32 Next = 0;
+	int32 Filmed = 0;
 	/** Time at the current stop; negative while the first one settles. */
 	float Waited = -12.f;
 	bool bArrived = false;

@@ -57,7 +57,11 @@ void UKeeperTour::Tick(float DeltaSeconds)
 		Player->DisableInput(Cast<APlayerController>(Player->GetController()));
 		Player->GetCharacterMovement()->DisableMovement();
 		Player->SetActorEnableCollision(false);
-		if (FParse::Param(FCommandLine::Get(), TEXT("KeeperTourFire")))
+		if (FParse::Param(FCommandLine::Get(), TEXT("KeeperTourFilm")))
+		{
+			PlanFilm();
+		}
+		else if (FParse::Param(FCommandLine::Get(), TEXT("KeeperTourFire")))
 		{
 			PlanFire();
 		}
@@ -103,8 +107,15 @@ void UKeeperTour::Tick(float DeltaSeconds)
 	}
 	if (bArrived && Waited >= Settle + Stops[Next].Linger)
 	{
-		const FString File = FPaths::ProjectSavedDir() / TEXT("Tour") / (Stops[Next].Name + TEXT(".png"));
+		const bool bFilm = Stops[Next].Frames > 0;
+		const FString File = FPaths::ProjectSavedDir() / TEXT("Tour")
+			/ (bFilm ? FString::Printf(TEXT("%s_%03d.png"), *Stops[Next].Name, Filmed) : Stops[Next].Name + TEXT(".png"));
 		FScreenshotRequest::RequestScreenshot(File, Stops[Next].bInterface, false);
+		if (bFilm && ++Filmed < Stops[Next].Frames)
+		{
+			return;
+		}
+		Filmed = 0;
 		UE_LOG(LogKeepersLight, Display, TEXT("TOUR %s fps=%.0f gpu=%.1fms"), *Stops[Next].Name,
 			1.f / FMath::Max(DeltaSeconds, 0.001f), GpuMs / FMath::Max(1, GpuFrames));
 		GpuMs = 0.f;
@@ -292,6 +303,86 @@ void UKeeperTour::ClearShore()
 	{
 		It->Destroy();
 	}
+}
+
+void UKeeperTour::PlanFilm()
+{
+	// The same corners as the fire tour, each held still while it is filmed.
+	const auto Add = [this](const TCHAR* Name, const FVector& Eye, const FVector& Target, float After, int32 Frames,
+		TFunction<void()> Prepare)
+	{
+		Stops.Add({ Name, Eye, Target, MoveTemp(Prepare), false, After - Settle, Frames });
+	};
+	const auto Ground = [this](float X, float Y)
+	{
+		FHitResult Hit;
+		const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, FVector(X, Y, 2000.f), FVector(X, Y, -500.f),
+			FCollisionObjectQueryParams(ECC_WorldStatic));
+		return FVector(X, Y, bHit ? Hit.Location.Z : 100.f);
+	};
+	const auto Up = [](float Z) { return FVector(0.f, 0.f, Z); };
+
+	FVector Barrel(-900.f, 900.f, 100.f);
+	float Nearest = MAX_flt;
+	for (TActorIterator<AKeeperLamp> It(GetWorld()); It; ++It)
+	{
+		const float Distance = FVector::Dist2D(It->GetActorLocation(), FVector(-900.f, 900.f, 0.f));
+		if (Distance < Nearest)
+		{
+			Nearest = Distance;
+			Barrel = It->GetActorLocation();
+		}
+	}
+	Add(TEXT("barrel"), Barrel + FVector(-0.79f, -0.62f, 0.f) * 270.f + Up(155.f), Barrel + Up(145.f), 4.f, 90, [this]
+	{
+		AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>();
+		Mode->bStormDamage = false;
+		Mode->bWaves = false;
+		Mode->bStalker = false;
+		Mode->bVessels = false;
+		GetWorld()->GetGameState<AKeeperGameState>()->SkipPhase();
+		AKeeperCharacter* Player = Cast<AKeeperCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(), 0));
+		Player->AddResource(EKeeperResource::Wood, 18);
+		for (TActorIterator<AKeeperLamp> It(GetWorld()); It; ++It)
+		{
+			It->Interact(*Player);
+			It->Interact(*Player);
+			It->Interact(*Player);
+		}
+		ClearShore();
+	});
+
+	const FVector Stage = Ground(-2270.f, -1200.f);
+	Add(TEXT("drowned"), Stage + FVector(-330.f, 0.f, 150.f), Stage + Up(110.f), 4.f, 60, [this, Stage]
+	{
+		ClearShore();
+		if (AKeeperCreature* Model = Pose(EKeeperBreed::Drowned, Stage, 180.f))
+		{
+			Model->Burn(Model->GetVitality() * 0.5f, false);
+			Alight.Add(Model);
+		}
+	});
+
+	for (TActorIterator<AKeeperKeg> It(GetWorld()); It; ++It)
+	{
+		const FVector Keg = It->GetActorLocation();
+		TWeakObjectPtr<AKeeperKeg> Which = *It;
+		Add(TEXT("pool"), Keg + (-Keg).GetSafeNormal2D() * 620.f + Up(200.f), Keg + Up(120.f), 4.f, 60, [this, Which]
+		{
+			ClearShore();
+			if (Which.IsValid())
+			{
+				Which->Light();
+			}
+		});
+		break;
+	}
+
+	const FVector Spot = Ground(-1750.f, -1000.f);
+	Add(TEXT("flare"), Spot + FVector(-260.f, 0.f, 120.f), Spot + Up(50.f), 3.f, 45, [this, Spot]
+	{
+		GetWorld()->SpawnActor<AKeeperFlare>(Spot + FVector(0.f, 0.f, 25.f), FRotator::ZeroRotator);
+	});
 }
 
 void UKeeperTour::PlanFire()
