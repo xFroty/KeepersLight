@@ -1,6 +1,7 @@
 #include "Game/KeeperGameMode.h"
 
 #include "Creature/KeeperCreature.h"
+#include "Creature/KeeperStalker.h"
 #include "EngineUtils.h"
 #include "Game/KeeperGameState.h"
 #include "KeepersLight.h"
@@ -72,6 +73,11 @@ void AKeeperGameMode::StartPlay()
 		State->OnPhaseChanged.AddUObject(this, &AKeeperGameMode::HandlePhase);
 	}
 	Super::StartPlay();
+
+	// It times its own comings and goings from the game state.
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Stalker = GetWorld()->SpawnActor<AKeeperStalker>(FVector(0.f, 0.f, 6000.f), FRotator::ZeroRotator, Params);
 
 	for (TActorIterator<AKeeperGenerator> It(GetWorld()); It; ++It)
 	{

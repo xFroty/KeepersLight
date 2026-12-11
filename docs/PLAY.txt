@@ -18,6 +18,11 @@ Hold the right mouse button: a narrow beam that burns them (and the battery).
 Left mouse fires a flare. A flare in a fire barrel makes it burst; a flare in one
 of the red kegs blows it up. Brutes ignore the light and go for the generator.
 
+THE ONE THAT DOES NOT BURN
+Nothing hurts it. Any light on it stops it dead; in the dark it keeps coming.
+Keep your light on it, or stand in the light of a lamp or a fire.
+The torch lasts about four minutes, the burning beam half a minute.
+
 Too hard or too easy? Settings has three difficulties: Calm, Keeper and Storm.
 
 CONTROLS

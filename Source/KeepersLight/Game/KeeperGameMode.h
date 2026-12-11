@@ -9,6 +9,7 @@
 class AKeeperCreature;
 class AKeeperGenerator;
 class AKeeperShip;
+class AKeeperStalker;
 
 /** Runs the story of a night: what comes out of the sea, what the storm breaks and what the radio says. */
 UCLASS()
@@ -25,6 +26,9 @@ public:
 	const TArray<TObjectPtr<AKeeperCreature>>& GetCreatures() const { return Creatures; }
 
 	AKeeperShip* GetShip() const { return Ship; }
+
+	/** The one that does not burn. It is always there, mostly under the sea. */
+	AKeeperStalker* GetStalker() const { return Stalker; }
 
 	/** The great one, while it is ashore. */
 	AKeeperCreature* GetCaptain() const;
@@ -50,6 +54,7 @@ public:
 	bool bStormDamage = true;
 	bool bWaves = true;
 	bool bDares = true;
+	bool bStalker = true;
 
 	/** Distance from the island's centre at which creatures come ashore. */
 	UPROPERTY(EditAnywhere, Category = "Night")
@@ -74,6 +79,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<AKeeperShip> Ship;
+
+	UPROPERTY()
+	TObjectPtr<AKeeperStalker> Stalker;
 
 	TWeakObjectPtr<AKeeperGenerator> Generator;
 	TArray<FKeeperStormBeat> Beats;

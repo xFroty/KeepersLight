@@ -25,7 +25,7 @@ The program is not code-signed, so Windows may warn that its publisher is unknow
 ## How to play
 
 - **Day.** Gather resources around the island. Three scrap repair the generator beside the shed, fuel fills its tank, wood feeds the three barrel fires. At the workbench in the shed, one scrap and one can of fuel make three flares. Done early? The radio lets you rest until dusk.
-- **Night.** The drowned come ashore in waves, and the game says from which side. They will not step into light, but they will not wait for ever either: keep one waiting and it rushes you. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes.
+- **Night.** The drowned come ashore in waves, and the game says from which side. They will not step into light, but they will not wait for ever either: keep one waiting and it rushes you. Lightning trips the breaker on the tower wall and seawater stalls the generator. If the lamp stays dark too long, the ship strikes. And one of them does not burn: it moves only in the dark, so keep your light on it.
 - **Dawn.** Something washes up: pick one of three upgrades (a wider lens, thicker oilskin, more flares and so on).
 - **Survive three nights.** Each one is worse than the last, and something much bigger comes on the third.
 
@@ -44,6 +44,7 @@ The program is not code-signed, so Windows may warn that its publisher is unknow
 | Skitter | Small, quick, frail, comes in packs |
 | Brute | Does not care about the light. Goes for the generator |
 | The Captain | The third night. Goes for the breaker and calls others up |
+| The one that does not burn | There is only one. Any light stops it dead, and nothing hurts it. In the dark it walks at you and does not stop. Its blow is the heaviest there is; then it goes back to the sea, and after the first night it comes again |
 
 | Key | Action |
 |---|---|

@@ -10,6 +10,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Creature/KeeperCreature.h"
+#include "Creature/KeeperStalker.h"
 #include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
 #include "KeepersLight.h"
@@ -642,9 +643,15 @@ float AKeeperCharacter::Dread() const
 {
 	const AKeeperGameMode* Mode = GetWorld()->GetAuthGameMode<AKeeperGameMode>();
 	const AKeeperGameState* State = GetWorld()->GetGameState<AKeeperGameState>();
-	if (!Mode || !State || !State->IsPlaying() || IsSheltered())
+	if (!Mode || !State || !State->IsPlaying())
 	{
 		return 0.f;
+	}
+	// The one that does not burn is felt even from inside a light.
+	const float Hunted = Mode->GetStalker() ? Mode->GetStalker()->GetDread(GetActorLocation()) : 0.f;
+	if (IsSheltered())
+	{
+		return Hunted;
 	}
 	float Nearest = TNumericLimits<float>::Max();
 	for (const AKeeperCreature* Creature : Mode->GetCreatures())
@@ -654,7 +661,7 @@ float AKeeperCharacter::Dread() const
 			Nearest = FMath::Min(Nearest, static_cast<float>(FVector::Dist2D(Creature->GetActorLocation(), GetActorLocation())));
 		}
 	}
-	return FMath::GetMappedRangeValueClamped(FVector2D(900.f, 250.f), FVector2D(0.f, 0.8f), Nearest);
+	return FMath::Max(Hunted, FMath::GetMappedRangeValueClamped(FVector2D(900.f, 250.f), FVector2D(0.f, 0.8f), Nearest));
 }
 
 void AKeeperCharacter::UpdateBody(float DeltaSeconds)
