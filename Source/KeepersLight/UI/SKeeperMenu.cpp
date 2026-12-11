@@ -90,6 +90,8 @@ void SKeeperMenu::Back()
 void SKeeperMenu::Show(EKeeperMenuPage Page)
 {
 	Current = Page;
+	// The rules need a wider column than the rest to stay on one screen.
+	Content->SetWidthOverride(Page == EKeeperMenuPage::HowToPlay ? 950.f : 620.f);
 	switch (Page)
 	{
 	case EKeeperMenuPage::Title: Content->SetContent(MakeTitle()); break;
@@ -345,7 +347,7 @@ TSharedRef<SWidget> SKeeperMenu::MakeHowToPlay()
 {
 	const auto Paragraph = [](const FText& Words, const FSlateFontInfo& Font, const FLinearColor& Color)
 	{
-		return SNew(STextBlock).Font(Font).ColorAndOpacity(Color).WrapTextAt(780.f).Text(Words);
+		return SNew(STextBlock).Font(Font).ColorAndOpacity(Color).WrapTextAt(930.f).Text(Words);
 	};
 
 	return SNew(SVerticalBox)
