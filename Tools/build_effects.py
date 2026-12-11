@@ -243,7 +243,9 @@ float Through = 1;
     float Patch = Wide > 0.0 ? Texture3DSampleLevel(Noise, NoiseSampler, float3(Q.xy / (Height * 1.5), Time * 0.12) + Seed * 0.61, 0).g : 0.62;
     float F = Reach + (Detail - 0.52) * (1.7 + 0.8 * saturate(Up)) + (Patch - 0.62) * 2.4 * Wide;
     float Soft = max(0.3 + 0.55 * saturate(Up), Step / (Height * 0.12));
-    float Density = smoothstep(0.0, Soft, F) * smoothstep(1.5, 0.6, Up) * Edge;
+    // A small fire comes out of a mouth: down low it must not bulge past it and hang in front of a barrel.
+    float Neck = Radius * 1.3 + max(X.z, 0.0) * 0.7;
+    float Density = smoothstep(0.0, Soft, F) * smoothstep(1.5, 0.6, Up) * Edge * max(saturate((Neck - Out) / (Radius * 0.35)), Wide);
     if (Density <= 0.001) continue;
     float Heat = saturate(F * 0.85 + 0.42 - Up * 0.42 - 0.17 * Wide);
     float3 Light = lerp(Ramp.c(Heat), Dye.rgb * Heat * 3.5 + Heat * Heat * Heat * 2.5, Recolour);
