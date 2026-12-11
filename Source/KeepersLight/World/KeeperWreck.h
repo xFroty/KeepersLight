@@ -44,8 +44,8 @@ private:
 	void Watch(AKeeperGameState& State, AKeeperGameMode& Mode, AKeeperCharacter& Keeper);
 	/** The water takes the sand back, with whatever is still on it. */
 	void Flood(AKeeperGameState& State, AKeeperGameMode& Mode, AKeeperCharacter& Keeper);
-	/** Throws the keeper back up the beach, hurt but never killed. */
-	void Wash(AKeeperGameState& State, AKeeperCharacter& Keeper);
+	/** Throws the keeper back up the beach: hurt but never killed by the turning tide, unharmed for trying it while it is in. */
+	void Wash(AKeeperGameState& State, AKeeperCharacter& Keeper, bool bCaughtByTide = true);
 	/** A few of them come up round the wreck. */
 	void Rouse(AKeeperGameState& State, AKeeperGameMode& Mode);
 

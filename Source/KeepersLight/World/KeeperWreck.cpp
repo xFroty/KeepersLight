@@ -184,6 +184,12 @@ void AKeeperWreck::Tick(float DeltaSeconds)
 	{
 		Pour();
 	}
+	// With the water in there is no going aboard, off the end of the pier or by any other way.
+	const UCharacterMovementComponent* Legs = Keeper->GetCharacterMovement();
+	if (Ebb <= FirmEbb && Legs->IsMovingOnGround() && Legs->CurrentFloor.HitResult.GetActor() == this)
+	{
+		Wash(*State, *Keeper, false);
+	}
 	// Off the side of the sand is no short cut home.
 	const FVector Body = Keeper->GetActorLocation();
 	if (State->IsNight() && Ebb > FirmEbb && Body.Z < OverboardZ && KeeperTideRules::IsOut(Body))
@@ -281,7 +287,7 @@ void AKeeperWreck::Flood(AKeeperGameState& State, AKeeperGameMode& Mode, AKeeper
 	}
 }
 
-void AKeeperWreck::Wash(AKeeperGameState& State, AKeeperCharacter& Keeper)
+void AKeeperWreck::Wash(AKeeperGameState& State, AKeeperCharacter& Keeper, bool bCaughtByTide)
 {
 	const FVector Caught = Keeper.GetActorLocation();
 	// Thrown up where the sandbar leaves the turf.
@@ -303,12 +309,17 @@ void AKeeperWreck::Wash(AKeeperGameState& State, AKeeperCharacter& Keeper)
 		}
 	}
 	// Daylight can only find a keeper out here if the night was cut short; no harm then.
-	if (State.IsNight())
+	if (!bCaughtByTide)
+	{
+		State.Say(FString(), TEXT("The sea runs too hard out here. Wait for low water."), 5.f);
+	}
+	else if (State.IsNight())
 	{
 		State.Say(FString(), TEXT("The sea takes your legs and throws you back up the beach."), 5.f);
 		Keeper.Hurt(FMath::Clamp(Keeper.GetHealth() - KeeperTideRules::WashSpares, 0.f, KeeperTideRules::WashDamage), Caught);
 	}
 	Keeper.AddTrauma(1.f);
 	KeeperAudio::Play(this, TEXT("thunder_3"), 0.8f, 0.5f);
-	UE_LOG(LogKeepersLight, Log, TEXT("The tide caught the keeper and washed them ashore"));
+	UE_LOG(LogKeepersLight, Log, TEXT("%s"), bCaughtByTide ? TEXT("The tide caught the keeper and washed them ashore")
+		: TEXT("The keeper tried to board the wreck with the tide in and was put back ashore"));
 }

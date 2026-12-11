@@ -125,6 +125,18 @@ void UKeeperWreckTest::Plan()
 		State->SkipPhase();
 		Check(Wreck()->GetEbb() <= 0.f, TEXT("Night falls with the tide in"));
 	});
+	// However the keeper gets aboard with the water in, the sea will not have it.
+	Add(0.2f, [this]
+	{
+		SetFeet(true);
+		HealthBefore = Player()->GetHealth();
+		Player()->SetActorLocation(Place(ReefAt - 720.f, 0.f, SandTop + 150.f));
+	});
+	Add(2.5f, [this, Coast]
+	{
+		Check(Player()->GetActorLocation().Size2D() < Coast - 500.f && Player()->GetHealth() >= HealthBefore,
+			TEXT("With the tide in the sea puts the keeper back, unhurt"));
+	});
 	Add(70.f, [this, State]
 	{
 		Check(Wreck()->GetEbb() >= 1.f, TEXT("The tide draws out in the middle of the night"));
