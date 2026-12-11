@@ -40,6 +40,8 @@ namespace
 	/** How long the way in takes, shown it or drifting. */
 	constexpr float GuidedSeconds = 7.f;
 	constexpr float DriftSeconds = 9.f;
+	/** How long a false hull takes to go, once the light has found it out. */
+	constexpr float FadeSeconds = 0.8f;
 	constexpr float HeardFrom = 40000.f;
 }
 
@@ -76,6 +78,8 @@ AKeeperVessel::AKeeperVessel()
 		return Component;
 	};
 	Hull = Piece(TEXT("Hull"), Boat.Object, Body, FVector::ZeroVector);
+	// A boat to look at from the first call, true or not: only the light tells them apart.
+	Hull->SetVisibility(true);
 	Sailor = Piece(TEXT("Sailor"), Man.Object, Body, SailorStands);
 	// The vessel lies broadside, with the island off its starboard side.
 	Sailor->SetRelativeRotation(FRotator(0.f, 90.f, 0.f));
@@ -199,7 +203,6 @@ void AKeeperVessel::Identify()
 	Seen = 1.f;
 	if (bReal)
 	{
-		Hull->SetVisibility(true);
 		Sailor->SetVisibility(true);
 		Arm->SetVisibility(true);
 		Lamps[HandLantern]->SetVisibility(true);
@@ -419,6 +422,7 @@ void AKeeperVessel::Depart(float DeltaSeconds)
 		}
 		if (Since > Taking)
 		{
+			Hull->SetVisibility(false);
 			Out(Taking, 0.2f);
 			for (USkeletalMeshComponent* Drowned : Dead)
 			{
@@ -442,6 +446,12 @@ void AKeeperVessel::Animate(float DeltaSeconds)
 	const float Heel = bBurnedBoat ? FMath::Min(1.f, Since / 6.f) : 0.f;
 	Body->SetRelativeLocationAndRotation(FVector(0.f, 0.f, FMath::Sin(Time * 0.9f) * 16.f - Sunk),
 		FRotator(FMath::Sin(Time * 0.7f) * 2.f - 12.f * Heel, 0.f, FMath::Sin(Time * 0.57f) * 3.5f + 28.f * Heel));
+	// A false one's hull stutters in the light and is gone.
+	if (!bReal && bIdentified && Fading < FadeSeconds)
+	{
+		Fading += DeltaSeconds;
+		Hull->SetVisibility(Fading < FadeSeconds && FMath::Sin(Fading * 38.f) > Fading / FadeSeconds * 2.f - 1.f);
+	}
 	// A wide, slow wave of the whole arm: the thing to look for.
 	Arm->SetRelativeRotation(FRotator(0.f, 0.f, 22.f + FMath::Sin(Time * 5.2f) * 58.f));
 

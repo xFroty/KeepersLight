@@ -14,10 +14,10 @@ class UStaticMesh;
 class UStaticMeshComponent;
 
 /**
- * Something calling for help off the island, showing three lamps. In the dark
- * the real and the false look alike. Under the great lamp a real boat throws the
- * light back and someone aboard waves a lantern; a false one's lamps hang over
- * empty water, with the drowned standing motionless beneath them.
+ * Something calling for help off the island: a boat showing three lamps. In the
+ * dark the real and the false look alike. Under the great lamp a real boat stays
+ * and someone aboard waves a lantern; a false one's hull is gone, and its lamps
+ * hang over empty water with the drowned standing motionless beneath them.
  */
 UCLASS()
 class AKeeperVessel : public AActor
@@ -120,6 +120,8 @@ private:
 	float HornIn = 9.f;
 	float Sunk = 0.f;
 	float Sway = 0.f;
+	/** Seconds a false hull has been going. */
+	float Fading = 0.f;
 	bool bReal = true;
 	bool bIdentified = false;
 	bool bAnswered = false;

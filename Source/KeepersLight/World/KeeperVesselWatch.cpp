@@ -3,6 +3,7 @@
 #include "EngineUtils.h"
 #include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
+#include "Rules/KeeperTide.h"
 #include "World/KeeperLighthouse.h"
 #include "World/KeeperVessel.h"
 
@@ -14,7 +15,7 @@ namespace
 		TEXT("Shearwater"), TEXT("Girl Jean"), TEXT("Petrel") };
 
 	const TCHAR* Rule = TEXT("Mind, Keeper: not all that calls out there is a boat. Hold the lamp on her. "
-		"A true one throws your light back and waves a lantern; a false one's lamps hang over empty water.");
+		"A true one stays solid in it and waves a lantern; a false one's hull comes to nothing.");
 }
 
 AKeeperVesselWatch::AKeeperVesselWatch()
@@ -86,6 +87,11 @@ void AKeeperVesselWatch::Tick(float DeltaSeconds)
 
 bool AKeeperVesselWatch::IsClear(float Bearing, float Distance) const
 {
+	// Never lined up with the wreck: from the lamp the two would read as one hull.
+	if (FMath::Abs(FRotator::NormalizeAxis(Bearing - KeeperTideRules::Bearing)) < 18.f)
+	{
+		return false;
+	}
 	const FVector Way = FRotator(0.f, Bearing, 0.f).Vector();
 	const FVector At = Way * Distance;
 	const FCollisionObjectQueryParams Rocks(ECC_WorldStatic);
