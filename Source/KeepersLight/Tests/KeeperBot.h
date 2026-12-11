@@ -62,6 +62,8 @@ private:
 	/** A big one near enough that standing still would be foolish. */
 	TWeakObjectPtr<const AActor> Looming;
 	bool bBeaming = false;
+	/** The plain torch is on to hold the one that does not burn. */
+	bool bTorching = false;
 	/** Time before it will pull the trigger again, and before it picks an upgrade. */
 	float ShootIn = 0.f;
 	float PickIn = 2.f;

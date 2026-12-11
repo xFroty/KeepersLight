@@ -117,6 +117,8 @@ A scripted run in the real game is started with `-game -KeeperSmoke` (a winning 
 
 `-game -KeeperBot -nullrhi -benchmark -fps=30` plays a whole run by itself, walking, aiming and holding the keys like a player, and logs `BOT` lines with how each day and night went. It is how balance is checked: add `-KeeperBotIdle` to confirm that doing nothing loses.
 
+`-game -KeeperStalkerCheck -KeeperNoMenu` puts the one that does not burn through its rules, logs `STALKER PASS` and `STALKER FAIL` lines ending with `STALKER DONE failures=N`, and saves its picture to `Saved/Stalker/`.
+
 `-KeeperNoMenu` skips the title screen, `-KeeperDay=` / `-KeeperNight=` set the length of the phases in seconds, and `-KeeperDifficulty=0..2` picks a difficulty.
 
 ## Art and sound pipeline

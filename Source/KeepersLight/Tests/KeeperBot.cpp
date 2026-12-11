@@ -1,6 +1,7 @@
 #include "Tests/KeeperBot.h"
 
 #include "Creature/KeeperCreature.h"
+#include "Creature/KeeperStalker.h"
 #include "EngineUtils.h"
 #include "Game/KeeperGameMode.h"
 #include "Game/KeeperGameState.h"
@@ -287,6 +288,11 @@ float UKeeperBot::Defend(AKeeperCharacter& Player, const AKeeperGameState& State
 	if (!State.IsNight())
 	{
 		Beam(Player, false);
+		if (bTorching)
+		{
+			bTorching = false;
+			Player.SetFlashlight(false);
+		}
 		return Free;
 	}
 
@@ -317,6 +323,36 @@ float UKeeperBot::Defend(AKeeperCharacter& Player, const AKeeperGameState& State
 	}
 
 	Looming = Big && BigDistance < 600.f ? Big : nullptr;
+
+	// The one that does not burn: put the plain torch on it while it comes, and
+	// give ground if it is close and still moving. A lamp or a fire holding it will do.
+	const AKeeperStalker* Stalker = Mode->GetStalker();
+	const float Stalking = Stalker && Stalker->IsAbroad() && Sees(Player, Stalker->GetActorLocation())
+		&& !GetWorld()->GetSubsystem<UKeeperLightSubsystem>()->IsLit(Stalker->GetActorLocation(), &Player)
+		? static_cast<float>(FVector::Dist2D(Stalker->GetActorLocation(), Here)) : Free;
+	if (Stalking < Warding && (Stalking < Distance || Distance > TooClose) && (!bHolding || Stalking < 500.f)
+		&& Player.GetBattery() > 0.f)
+	{
+		Beam(Player, false);
+		Player.SetFlashlight(true);
+		bTorching = true;
+		Aim(Player, Stalker->GetActorLocation());
+		if (Stalker->IsFrozen())
+		{
+			// Held, it is harmless: never a reason to stop working.
+			return FMath::Max(Stalking, TooClose);
+		}
+		if (Stalking < 500.f)
+		{
+			Looming = Stalker;
+		}
+		return Stalking;
+	}
+	if (bTorching)
+	{
+		bTorching = false;
+		Player.SetFlashlight(false);
+	}
 
 	// Hands busy with a job: only something close is worth dropping it for.
 	if (bHolding && Distance > TooClose)

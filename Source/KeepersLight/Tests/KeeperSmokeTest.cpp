@@ -115,6 +115,8 @@ void UKeeperSmokeTest::BuildSteps()
 		Check(FindAll<AKeeperKeg>(GetWorld()).Num() == 6, TEXT("The map has the kegs"));
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStormDamage = false;
 		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bDares = false;
+		// It has a check of its own, KeeperStalkerCheck.
+		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bStalker = false;
 		Shot(TEXT("day"));
 	});
 
