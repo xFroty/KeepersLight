@@ -118,6 +118,9 @@ void UKeeperWreckTest::Plan()
 		Mode->bWaves = false;
 		Mode->bStormDamage = false;
 		Mode->bDares = false;
+		// Neither may hurt the keeper while the tide is being checked.
+		Mode->bStalker = false;
+		Mode->bVessels = false;
 		State->SetNightLength(140.f);
 		State->SkipPhase();
 		Check(Wreck()->GetEbb() <= 0.f, TEXT("Night falls with the tide in"));

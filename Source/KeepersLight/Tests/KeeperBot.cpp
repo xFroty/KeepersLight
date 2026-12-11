@@ -429,15 +429,15 @@ void UKeeperBot::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	// It never walks out to the wreck, and its balance figures should not shift with the tide.
+	GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bWreck = false;
+	// It does not work the great lamp either, so nothing calls from the water.
+	GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bVessels = false;
 	if (!State->HasStarted())
 	{
-		// It never walks out to the wreck, and its balance figures should not shift with the tide.
-		GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bWreck = false;
 		State->StartRun();
 		return;
 	}
-	// The bot does not work the great lamp, so nothing calls from the water.
-	GetWorld()->GetAuthGameMode<AKeeperGameMode>()->bVessels = false;
 
 	if (State->GetOutcome() != EKeeperOutcome::Playing)
 	{
