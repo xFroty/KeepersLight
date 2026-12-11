@@ -15,7 +15,7 @@ namespace
 		TEXT("Shearwater"), TEXT("Girl Jean"), TEXT("Petrel") };
 
 	const TCHAR* Rule = TEXT("Mind, Keeper: not all that calls out there is a boat. Hold the lamp on her. "
-		"A true one stays solid in it and waves a lantern; a false one's hull comes to nothing.");
+		"A true one has a living soul waving a lantern; on a false one the drowned stand stock still.");
 }
 
 AKeeperVesselWatch::AKeeperVesselWatch()

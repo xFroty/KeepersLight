@@ -30,18 +30,16 @@ namespace
 	constexpr int32 HandLantern = 3;
 	const FVector SailorStands(190.f, 20.f, 92.f);
 	const FVector Shoulder(0.f, 24.f, 138.f);
-	/** Where the dead stand, and where the flames take hold. */
-	const FVector Places[] = { FVector(-270.f, 30.f, -30.f), FVector(20.f, -60.f, -30.f), FVector(300.f, 40.f, -30.f) };
+	/** Where on the deck the dead stand, and where the flames take hold. */
+	const FVector Places[] = { FVector(-40.f, 40.f, 92.f), FVector(180.f, -20.f, 92.f), FVector(340.f, 25.f, 92.f) };
 
 	constexpr float LampCandelas = 45.f;
-	constexpr float CaughtCandelas = 320.f;
-	/** Off the beach, where a false one's lamps go out. */
+	constexpr float CaughtCandelas = 110.f;
+	/** Off the beach, where a false one goes under. */
 	constexpr float ShoreLine = 4300.f;
 	/** How long the way in takes, shown it or drifting. */
 	constexpr float GuidedSeconds = 7.f;
 	constexpr float DriftSeconds = 9.f;
-	/** How long a false hull takes to go, once the light has found it out. */
-	constexpr float FadeSeconds = 0.8f;
 	constexpr float HeardFrom = 40000.f;
 }
 
@@ -78,7 +76,7 @@ AKeeperVessel::AKeeperVessel()
 		return Component;
 	};
 	Hull = Piece(TEXT("Hull"), Boat.Object, Body, FVector::ZeroVector);
-	// A boat to look at from the first call, true or not: only the light tells them apart.
+	// A boat to look at from the first call, true or not: only who is aboard tells them apart.
 	Hull->SetVisibility(true);
 	Sailor = Piece(TEXT("Sailor"), Man.Object, Body, SailorStands);
 	// The vessel lies broadside, with the island off its starboard side.
@@ -115,17 +113,17 @@ AKeeperVessel::AKeeperVessel()
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Places); ++Index)
 	{
 		USkeletalMeshComponent* Drowned = CreateDefaultSubobject<USkeletalMeshComponent>(*FString::Printf(TEXT("Dead%d"), Index));
-		Drowned->SetupAttachment(RootComponent);
+		Drowned->SetupAttachment(Body);
 		Drowned->SetSkeletalMeshAsset(Figure.Object);
 		Drowned->SetRelativeLocationAndRotation(Places[Index], FRotator(0.f, 90.f + (Index - 1) * 9.f, 0.f));
-		Drowned->SetRelativeScale3D(FVector(1.35f));
+		Drowned->SetRelativeScale3D(FVector(1.1f));
 		Drowned->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Drowned->SetVisibility(false);
 		Dead.Add(Drowned);
 
 		UKeeperFlame* Flame = CreateDefaultSubobject<UKeeperFlame>(*FString::Printf(TEXT("Flame%d"), Index));
-		Flame->SetupAttachment(RootComponent);
-		Flame->SetRelativeLocation(Places[Index] + FVector(0.f, 0.f, 90.f));
+		Flame->SetupAttachment(Body);
+		Flame->SetRelativeLocation(Places[Index]);
 		Flame->Shape(60.f, 200.f, 12);
 		Flames.Add(Flame);
 	}
@@ -398,9 +396,9 @@ void AKeeperVessel::Depart(float DeltaSeconds)
 				Drowned->SetVisibility(false);
 			}
 		}
-		// With nothing under them, the lamps drop into the sea.
-		Sunk += DeltaSeconds * Since * 700.f;
-		Out(1.f, 0.35f);
+		// Burnt through, she goes down with all of them.
+		Sunk += DeltaSeconds * (20.f + Since * 60.f);
+		Out(2.5f, 0.5f);
 	}
 	else
 	{
@@ -422,8 +420,9 @@ void AKeeperVessel::Depart(float DeltaSeconds)
 		}
 		if (Since > Taking)
 		{
-			Hull->SetVisibility(false);
-			Out(Taking, 0.2f);
+			// Its crew over the side, the boat that brought them settles into the water.
+			Sunk += DeltaSeconds * 220.f;
+			Out(Taking + 0.5f, 0.4f);
 			for (USkeletalMeshComponent* Drowned : Dead)
 			{
 				Drowned->SetVisibility(false);
@@ -431,7 +430,8 @@ void AKeeperVessel::Depart(float DeltaSeconds)
 		}
 	}
 
-	const float Gone = !bReal ? (Given == EKeeperAnswer::Burned ? 4.f : DriftSeconds + 1.5f)
+	const float Gone = !bReal ? (Given == EKeeperAnswer::Burned ? 5.5f
+			: (Given == EKeeperAnswer::Guided ? GuidedSeconds : DriftSeconds) + 3.5f)
 		: Given == EKeeperAnswer::Guided ? 15.f : Given == EKeeperAnswer::Burned ? 10.f : 7.f;
 	if (Since > Gone)
 	{
@@ -446,12 +446,6 @@ void AKeeperVessel::Animate(float DeltaSeconds)
 	const float Heel = bBurnedBoat ? FMath::Min(1.f, Since / 6.f) : 0.f;
 	Body->SetRelativeLocationAndRotation(FVector(0.f, 0.f, FMath::Sin(Time * 0.9f) * 16.f - Sunk),
 		FRotator(FMath::Sin(Time * 0.7f) * 2.f - 12.f * Heel, 0.f, FMath::Sin(Time * 0.57f) * 3.5f + 28.f * Heel));
-	// A false one's hull stutters in the light and is gone.
-	if (!bReal && bIdentified && Fading < FadeSeconds)
-	{
-		Fading += DeltaSeconds;
-		Hull->SetVisibility(Fading < FadeSeconds && FMath::Sin(Fading * 38.f) > Fading / FadeSeconds * 2.f - 1.f);
-	}
 	// A wide, slow wave of the whole arm: the thing to look for.
 	Arm->SetRelativeRotation(FRotator(0.f, 0.f, 22.f + FMath::Sin(Time * 5.2f) * 58.f));
 

@@ -222,8 +222,8 @@ TSharedRef<SWidget> SKeeperLampHud::MakeCall()
 				[
 					Words(Voice(19.f), Ivory, []
 					{
-						return FString(TEXT("A true boat stays solid in the light,\nwith someone aboard waving a lantern.\n")
-							TEXT("A false one's hull comes to nothing.\nGuide the true. Burn the rest."));
+						return FString(TEXT("A true boat has someone aboard\nwaving a lantern.\n")
+							TEXT("On a false one the drowned stand\non the deck, not moving.\nGuide the true. Burn the rest."));
 					})
 				]
 			]

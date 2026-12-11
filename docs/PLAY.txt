@@ -27,8 +27,8 @@ The torch lasts about four minutes, the burning beam half a minute.
 THE GREAT LAMP AND THE CALLS
 Now and then the radio brings a vessel in distress. Press E at the tower door to
 take the great lamp (it needs the generator). Hold the light on her for a moment:
-a true boat stays, with a sailor waving a lantern; a false one's hull vanishes and
-leaves its lamps over empty water. Press G to guide her in, or hold the right mouse button to burn her.
+on a true boat a sailor waves a lantern; on a false one the drowned stand on the
+deck, not moving. Press G to guide her in, or hold the right mouse button to burn her.
 Eight seconds of burning burns the lamp out for a while.
 
 LOW WATER

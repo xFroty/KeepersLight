@@ -35,7 +35,7 @@ The program is not code-signed, so Windows may warn that its publisher is unknow
 
 Press E at the tower door to take the lamp while the generator powers it. You look out from the gallery and the mouse turns the lamp, all the way round; your body stays at the door, and a blow there throws you off. E lets go.
 
-A call comes once on the first night and twice on the others, and waits forty seconds. From the island every vessel is a dark boat showing three lamps. Hold the light on it for two seconds to see the truth: a real boat stays, with a sailor waving a lantern; a false one's hull comes to nothing, leaving its lamps over empty water with the drowned standing under them. Then decide.
+A call comes once on the first night and twice on the others, and waits forty seconds. From the island every vessel is a dark boat showing three lamps. Hold the light on it for two seconds to see who is aboard: on a real boat a sailor waves a lantern; on a false one the drowned stand motionless on the deck. Then decide.
 
 | | Real boat | False lamps |
 |---|---|---|
@@ -132,7 +132,6 @@ UnrealEditor-Cmd.exe KeepersLight.uproject -ExecCmds="Automation RunTests Keeper
 A scripted run in the real game is started with `-game -KeeperSmoke` (a winning run) or `-game -KeeperSmokeLose`. Results are `SMOKE PASS` and `SMOKE FAIL` lines in the log, ending with `SMOKE DONE failures=N`, and screenshots land in `Saved/Smoke/`.
 
 `-game -KeeperTour -KeeperTourTitle -KeeperDay=900 -KeeperNight=900` visits the title screen and then flies a camera round the island by day and night, saving pictures to `Saved/Tour/`. With `-KeeperTourFire` it visits only the fires instead: barrels, burning drowned of every size, a keg going up and a flare, several at consecutive moments, and logs the GPU time of each.
-
 `-game -KeeperLampTour -KeeperNoMenu` works the great lamp through one night with vessels of both kinds, logs `LAMPTOUR PASS` and `LAMPTOUR FAIL` lines ending with `LAMPTOUR DONE failures=N`, and saves pictures to `Saved/LampTour/`.
 
 `-game -KeeperWreck -KeeperNoMenu -KeeperDay=900` photographs the wreck by day and night, walks out to her chest and back, steps off the sand once and stays out once to be caught by the water. It logs `WRECK PASS` and `WRECK FAIL` lines ending with `WRECK DONE failures=N`, and screenshots land in `Saved/Wreck/`. The smoke runs and the bot switch the tide off.

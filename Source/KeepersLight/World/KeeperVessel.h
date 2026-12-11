@@ -15,9 +15,9 @@ class UStaticMeshComponent;
 
 /**
  * Something calling for help off the island: a boat showing three lamps. In the
- * dark the real and the false look alike. Under the great lamp a real boat stays
- * and someone aboard waves a lantern; a false one's hull is gone, and its lamps
- * hang over empty water with the drowned standing motionless beneath them.
+ * dark the real and the false look alike. Under the great lamp a real boat shows
+ * someone aboard waving a lantern; on a false one the drowned stand motionless
+ * on the deck.
  */
 UCLASS()
 class AKeeperVessel : public AActor
@@ -84,7 +84,7 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UPointLightComponent> Caught;
 
-	/** The drowned that stand where a deck would be. */
+	/** The drowned that stand on the deck of a false one. */
 	UPROPERTY(VisibleAnywhere)
 	TArray<TObjectPtr<USkeletalMeshComponent>> Dead;
 
@@ -120,8 +120,6 @@ private:
 	float HornIn = 9.f;
 	float Sunk = 0.f;
 	float Sway = 0.f;
-	/** Seconds a false hull has been going. */
-	float Fading = 0.f;
 	bool bReal = true;
 	bool bIdentified = false;
 	bool bAnswered = false;
