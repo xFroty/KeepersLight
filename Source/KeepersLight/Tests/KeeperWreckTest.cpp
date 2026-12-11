@@ -173,11 +173,9 @@ void UKeeperWreckTest::Plan()
 			TEXT("It gives flares or fuel"));
 		Check(Player()->GetOffer().Num() > 0, TEXT("And one more upgrade to choose"));
 	});
-	Add(1.f, [this]
-	{
-		Shot(TEXT("13_night_chest_open"));
-		Player()->ChooseUpgrade(0);
-	});
+	Add(1.f, [this] { Shot(TEXT("13_night_chest_open")); });
+	// A step of its own: the picture is taken at the end of the frame, with the choices still up.
+	Add(0.5f, [this] { Player()->ChooseUpgrade(0); });
 	WalkTo(Place(ReefAt - 800.f, 0.f, 0.f), TEXT("The keeper walks back out of the wreck"));
 	WalkTo(Place(Coast - 700.f, 0.f, 0.f), TEXT("And all the way back to the island"));
 
